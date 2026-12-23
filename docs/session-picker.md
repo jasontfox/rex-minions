@@ -7,7 +7,7 @@ one-second publisher and reader cadence. No runtime status inference.
 ## Publisher contract
 
 Preserve every v1 row and count. On healthy snapshots add feed (a stable
-opaque hex digest of canonical home and output directory) and sessions,
+64-character lowercase SHA-256 hex digest of resolved home, database and output directory paths encoded using os.fsencode and separated by NUL bytes) and sessions,
 an array of {id, name, at, outcome}. IDs use the existing identifier rules.
 Choose a safe root nickname then role then Main, breaking multiple-root ties
 by root ID. Use Unix seconds and outcomes open, completed, interrupted,
@@ -15,13 +15,13 @@ failed or seen. Open rows remain authoritative for membership, counts and
 age. Resolve with existing ancestry and include only confirmed groups.
 Unknown membership goes to a separate Unassigned choice in Lua.
 
-The installed state_5 threads.archived flag and thread_history_1
+The installed Codex 0.180.0 schema adds optional state_5.sqlite threads.archived flag and thread_history_1.sqlite
 thread_turns.completed_at seconds support recent history. Group latest
 terminal observations across nonarchived threads with nonarchived roots,
 excluding open sessions. Use latest item completion or turn start for
 missing completion (seen), break ties by thread and turn ID. Keep the
 newest 20 within 86400 seconds, expiring at equality on each poll.
-Cache header lookups and reuse data_version invalidation. Missing optional
+Cache header lookups and reuse data_version invalidation. Missing either of these optional
 columns disable recent history. Trim oldest recent first, then open
 metadata, then optional fields to preserve the existing byte limit.
 An incomplete recent index can signal unavailable by omitting sessions.
@@ -47,3 +47,10 @@ and scrolling. Preserve the unfiltered trusted snapshot for stale recovery.
 Show warning and scope together, even when no rows match. Retain the
 selected ID through expiry and reload. All restores v0.3 behavior.
 Rollback by restoring the prior Lua files and watcher independently.
+
+Press s for All sessions, Open and Recent in that order. Start on
+the selected scope. Show alias, label, age and open count or outcome.
+Use arrows to scroll, type to search, Backspace to edit and Enter to
+apply. In the main view a restores All. At 24×6 reserve one line each
+for scope, search, two individual choices, position and keys. Below
+either minimum preserve the resize hint.
