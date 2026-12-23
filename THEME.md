@@ -8,25 +8,21 @@ Rex sessions and launches outside Rex. No session picker, pane mapping,
 hook setup or changes to Codex. Anyone who can view the pane can read
 its metadata.
 
-## 1 · Settle the visual treatment
+## 1 · Settle the visual treatment · Delivered in v0.1.0
 
-**Depends on** the Rex grid and the available Codex metadata. Drafts are
-ready in [PANEL.md](PANEL.md) and the [animated sample](panel.html).
-The samples use fictional data and fixed ages for comparison.
+The coordinator confirmed that Leaf displayed [PANEL.md](PANEL.md). The
+[browser study](panel.html) shows wide and compact layouts with fictional
+agents from two sessions, fixed ages, three phase-offset pulses and a
+static dotted quiet row. The visual reference documents the minimum layout,
+empty and degraded states, and glyph fallback. The design uses a
+60-second recency window and a five-second feed timeout.
 
-- [ ] Review the wide table, narrow list, quiet section, empty and degraded
-  screens in Leaf. Check the four-frame pulse, static mode and glyph fallback.
-- [ ] Confirm the tradeoff between long silent tasks and abandoned turns.
-  Start with a 60-second recency window and a five-second feed timeout.
-  A passive reader can miss short or unpersisted turns and cannot verify
-  process liveness, current tool execution or pending decisions. If continuous
-  motion throughout silent work is essential, validate a runtime event
-  source from each owning client before promising that coverage.
-- [ ] Record the selected treatment and thresholds. Completion requires
-  distinguishable agents from two sessions, readable ages and a visible
-  difference between quiet work and a failed feed without relying on color.
-
-Execution authorized separately. Track visual feedback independently.
+Release verification covered the Markdown examples and browser study source.
+Browser rendering and Rex glyph rendering remain unverified. The release
+contains a visual study only. The feed and Rex block are future increments.
+A passive reader can miss short or unpersisted turns, and a long silent
+task can appear quiet. Recorded history cannot verify process liveness,
+current tool execution or pending decisions.
 
 ## 2 · Build the read-only feed and shared Lua model
 
