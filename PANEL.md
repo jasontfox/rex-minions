@@ -99,18 +99,18 @@ Unknown age displays ? and stays still. Future samples invalidate the feed.
 Ages above 99 days display 99d+. A stale read preserves only previously
 trusted rows. Empty, error and resize screens take priority over hints.
 
-At 24 × 6 show the one-based first visible position and total agents.
+At 24 × 6 show the one-based first visible position and total open thread rows across both sections.
 
 ```text
 All sessions · 1s
 3 recent   1 quiet
-▂▅█▃  7a61            2s
-      7a61 · Message
-1/4   ↑↓ scroll
+▂▅█▃  1e03            8s
+      7a61 · Command
+2/4   ↑↓ scroll
 m motion on
 ```
 
 Always expose the m toggle in the agent view. Rex has no verified OS
 motion signal in this API. Honor a motion=false creation option before
 the first frame, otherwise default on. Persist the user's subsequent
-choice. The browser study respects prefers-reduced-motion.
+choice. On reload the saved choice wins over the creation option. The browser study respects prefers-reduced-motion.
