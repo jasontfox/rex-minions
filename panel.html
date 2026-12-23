@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minions · motion study</title>
+<style>
+body{margin:0;background:#10151b;color:#e8eef4;font:clamp(12px,2.9vw,17px)/1.55 monospace;display:grid;min-height:100vh;place-items:center}
+main{width:32ch}header,footer,div{display:flex;justify-content:space-between;align-items:center}
+header{font-weight:bold}small,footer,p,i{color:#a2b4c6;font:inherit}small{display:block;margin-left:6ch}
+section{padding:1ch 0;border-block:1px solid #354352;margin:1em 0}
+article{margin:1ch 0}b{display:inline-block;width:4ch;height:1em;overflow:hidden;vertical-align:middle;color:#65e3c2;margin-right:2ch}
+em{display:block;width:max-content;font-style:normal;line-height:1;animation:wave 1s steps(4) infinite}
+@keyframes wave{to{transform:translateX(-4ch)}}
+article:nth-child(2) em{animation-delay:-.25s}article:nth-child(3) em{animation-delay:-.5s}
+hr{border:0;border-top:1px solid #354352}button{background:none;border:none;font:inherit;color:#65e3c2;cursor:pointer;padding:0}
+input{accent-color:#65e3c2}main:has(input:not(:checked)) em{display:none}main:has(input:not(:checked)) b:has(em)::after{content:"◆"}
+@media(prefers-reduced-motion:reduce){em{animation:none}}
+</style>
+<main>
+<header>CODEX <span>3 recent　1 quiet</span></header>
+<div>All sessions <i>Recorded · 1s</i></div>
+<section>
+<article><div><span><b><em>▂▅█▃▂▅█▃</em></b>Main　 7a61</span>2s</div><small>7a61 · Message</small></article>
+<article><div><span><b><em>▂▅█▃▂▅█▃</em></b>Atlas　1e03</span>8s</div><small>7a61 · Command</small></article>
+<article><div><span><b><em>▂▅█▃▂▅█▃</em></b>Main　 3bd9</span>13s</div><small>3bd9 · Turn start</small></article>
+<hr><i>Quiet · still open</i>
+<article><div><span><b style="color:inherit">····</b>Vega　 f091</span>4m</div><small>7a61 · File change</small></article>
+</section>
+<footer>Sample data <label><input type="checkbox" checked> Motion</label></footer>
+</main></html>
