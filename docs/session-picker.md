@@ -15,14 +15,14 @@ failed or seen. Open rows remain authoritative for membership, counts and
 age. Resolve with existing ancestry and include only confirmed groups.
 Unknown membership goes to a separate Unassigned choice in Lua.
 
-The installed Codex 0.180.0 schema adds optional state_5.sqlite threads.archived flag and thread_history_1.sqlite
+In the installed Codex 0.180.0 schema, the state_5.sqlite threads.archived flag and thread_history_1.sqlite
 thread_turns.completed_at seconds support recent history. Group latest
 terminal observations across nonarchived threads with nonarchived roots,
 excluding open sessions. Use latest item completion or turn start for
 missing completion (seen), break ties by thread and turn ID. Keep the
 newest 20 within 86400 seconds, expiring at equality on each poll.
 Cache header lookups and reuse data_version invalidation. Missing either of these optional
-columns disable recent history. Trim oldest recent first, then open
+columns disables recent history. Trim oldest recent first, then open
 metadata, then optional fields to preserve the existing byte limit.
 An incomplete recent index can signal unavailable by omitting sessions.
 Existing open-row overflow still uses the error envelope.
@@ -54,3 +54,14 @@ Use arrows to scroll, type to search, Backspace to edit and Enter to
 apply. In the main view a restores All. At 24×6 reserve one line each
 for scope, search, two individual choices, position and keys. Below
 either minimum preserve the resize hint.
+
+## Display rules
+
+Order live (future evidence only), recorded open and recent groups by
+descending observation time within each group, then ascending full ID.
+Show seen as Last seen using the latest observed item completion, falling
+back to turn start only if that is the only observation. Show filtered
+counts and “Session unavailable · a all” for an expired selection. Keep
+open-only selection with “Recent unavailable” on feeds without sessions.
+Only allow validated agent_nickname and agent_role labels or fixed
+fallbacks. Never guess a session for uncertain rows, even on an ID match.
