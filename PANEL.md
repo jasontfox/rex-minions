@@ -7,7 +7,7 @@ pulse belongs to one thread. Age measures time since its last record.
  CODEX                                  3 recent   1 quiet
  All sessions                              Recorded · 1s
  ─────────────────────────────────────────────────────────
-       AGENT          SESSION       LAST RECORD        AGE
+       AGENT  THREAD  SESSION       LAST RECORD        AGE
  ▂▅█▃  Main    7a61   7a61          Message             2s
  ▅█▃▂  Atlas   1e03   7a61          Command             8s
  █▃▂▅  Main    3bd9   3bd9          Turn start         13s
@@ -37,7 +37,7 @@ pulse belongs to one thread. Age measures time since its last record.
  ↑↓ scroll         m motion on
 ```
 
-The second line pairs the session with the last recorded item. Atlas and
+The first line shows name, thread ID and age. The second line pairs the session with the last recorded item. Atlas and
 Vega share a session. The two Main rows belong to different sessions.
 Short labels stand in for distinct full IDs. A question mark marks an
 uncertain group. No session selection is needed.
@@ -98,3 +98,19 @@ and a motion hint. Include quiet status via dots even without a divider.
 Unknown age displays ? and stays still. Future samples invalidate the feed.
 Ages above 99 days display 99d+. A stale read preserves only previously
 trusted rows. Empty, error and resize screens take priority over hints.
+
+At 24 × 6 show the one-based first visible position and total agents.
+
+```text
+All sessions · 1s
+3 recent   1 quiet
+▂▅█▃  7a61            2s
+      7a61 · Message
+1/4   ↑↓ scroll
+m motion on
+```
+
+Always expose the m toggle in the agent view. Rex has no verified OS
+motion signal in this API. Honor a motion=false creation option before
+the first frame, otherwise default on. Persist the user's subsequent
+choice. The browser study respects prefers-reduced-motion.
