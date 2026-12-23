@@ -1,6 +1,6 @@
 # Minions · Codex activity in a Rex block
 
-**In progress · visual review.** The first release should answer
+**Execution authorized · visual design passed independent review at f87ac5b. The coordinator selects the 60-second window and five-second timeout for this iteration. Human feedback remains welcome.** The first release should answer
 which agents have recent recorded work, which session each belongs to and
 how old the evidence is. Open one native Rex Lua block anywhere on the
 host. Include every session in one configured Codex home, across projects,
@@ -22,7 +22,7 @@ The samples use fictional data and fixed ages for comparison.
   process liveness, current tool execution or pending decisions. If continuous
   motion throughout silent work is essential, validate a runtime event
   source from each owning client before promising that coverage.
-- [ ] Record the approved treatment and thresholds. Completion requires
+- [ ] Record the selected treatment and thresholds. Completion requires
   distinguishable agents from two sessions, readable ages and a visible
   difference between quiet work and a failed feed without relying on color.
 

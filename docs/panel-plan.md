@@ -3,8 +3,10 @@
 Input is the reviewed PANEL.md. This increment ships documentation and a
 browser study only. No runtime, generated data or dependencies are required.
 
-1. In parallel, a builder owns panel.html and README.md and a tester owns
-   tests/test_panel.py. Both use PANEL.md as the fixture contract. Keep
+1. In parallel, a builder owns panel.html and README.md and a tester owns tests/test_panel.py.
+   README.md must explain sample-only scope, how to open both studies,
+   the motion control and the limits of passive observation.
+   Both use PANEL.md as the fixture contract. Keep
    the four sample threads and IDs fixed. Show labeled wide and compact
    views, phase-offset one-second four-step motion on three recent rows,
    quiet dots and a visible motion control. Browser reduced motion always
