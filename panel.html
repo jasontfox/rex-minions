@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minions / Codex activity</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #10151b;
+      --text: #e8eef4;
+      --muted: #a2b4c6;
+      --rule: #354352;
+      --mint: #65e3c2;
+    }
+
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--text);
+      font: clamp(13px, 2.5vw, 16px)/1.55 monospace;
+    }
+
+    main {
+      max-width: 64ch;
+      margin: 2rem auto;
+      padding-inline: 1rem;
+    }
+
+    h1 { font-size: 1.25em; }
+    h2 { font-size: 1em; }
+    .view { margin-block: 2rem; }
+    .compact { max-width: 32ch; }
+    .panel { overflow-x: auto; border-block: 1px solid var(--rule); }
+    .wide .panel { min-width: 0; }
+    .wide .panel > * { min-width: 60ch; }
+
+    .line {
+      display: flex;
+      justify-content: space-between;
+      gap: 1ch;
+    }
+
+    .line, .row, .quiet-heading { padding-block: 0.25em; }
+    .muted, .session, .quiet-heading, .quiet-mark { color: var(--muted); }
+    .agent { font-weight: bold; }
+    .age { text-align: right; }
+
+    .row {
+      display: grid;
+      grid-template-columns: 4ch 6ch 6ch 10ch 1fr 3ch;
+      column-gap: 2ch;
+    }
+
+    .columns, .quiet-heading { border-top: 1px solid var(--rule); }
+    .compact .row { grid-template-columns: 4ch 6ch 4ch 1fr 3ch; }
+    .compact .age { grid-column: 5; grid-row: 1; }
+    .compact .details { grid-column: 2 / -1; grid-row: 2; }
+
+    input { accent-color: var(--mint); }
+
+    .signal {
+      display: inline-block;
+      width: 4ch;
+      overflow: hidden;
+      color: var(--mint);
+    }
+
+    .pulse {
+      display: none;
+      width: max-content;
+    }
+
+    .phase-one { --phase: -250ms; }
+    .phase-two { --phase: -500ms; }
+
+    @keyframes wave {
+      to { transform: translateX(-4ch); }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      main:has(#motion:checked) .pulse {
+        display: block;
+        animation: wave 1s steps(4) infinite;
+        animation-delay: var(--phase, 0ms);
+      }
+
+      main:has(#motion:checked) .steady { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Minions / Codex activity</h1>
+    <p class="muted">Fictional activity samples</p>
+    <label><input id="motion" type="checkbox" checked> Animate pulses</label>
+
+    <section class="view wide" aria-labelledby="wide">
+      <h2 id="wide">Wide view · 60 columns</h2>
+      <div class="panel" tabindex="0" role="region" aria-labelledby="wide">
+        <div class="line"><strong>CODEX</strong><span>3 recent · 1 quiet</span></div>
+        <div class="line muted"><span>All sessions</span><span>Recorded · 1s</span></div>
+        <div class="row columns muted" aria-hidden="true">
+          <span></span><span>Agent</span><span>Thread</span><span>Session</span><span>Last record</span><span class="age">Age</span>
+        </div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Main</span><span>7a61</span><span class="session">7a61</span><span>Message</span><span class="age">2s</span>
+        </div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse phase-one">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Atlas</span><span>1e03</span><span class="session">7a61</span><span>Command</span><span class="age">8s</span>
+        </div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse phase-two">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Main</span><span>3bd9</span><span class="session">3bd9</span><span>Turn start</span><span class="age">13s</span>
+        </div>
+        <div class="quiet-heading">Quiet · still open</div>
+        <div class="row">
+          <span class="quiet-mark" aria-hidden="true">····</span>
+          <span class="agent">Vega</span><span>f091</span><span class="session">7a61</span><span>File change</span><span class="age">4m</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="view compact" aria-labelledby="compact">
+      <h2 id="compact">Compact view · 32 columns</h2>
+      <div class="panel">
+        <div class="line"><strong>CODEX</strong><span>3 recent · 1 quiet</span></div>
+        <div class="line muted"><span>All sessions</span><span>Recorded · 1s</span></div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Main</span><span>7a61</span><span class="age">2s</span>
+          <span class="details"><span class="session">7a61</span> · Message</span>
+        </div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse phase-one">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Atlas</span><span>1e03</span><span class="age">8s</span>
+          <span class="details"><span class="session">7a61</span> · Command</span>
+        </div>
+        <div class="row">
+          <span class="signal" aria-hidden="true"><span class="pulse phase-two">▂▅█▃▂▅█▃</span><span class="steady">◆</span></span>
+          <span class="agent">Main</span><span>3bd9</span><span class="age">13s</span>
+          <span class="details"><span class="session">3bd9</span> · Turn start</span>
+        </div>
+        <div class="quiet-heading">Quiet · still open</div>
+        <div class="row">
+          <span class="quiet-mark" aria-hidden="true">····</span>
+          <span class="agent">Vega</span><span>f091</span><span class="age">4m</span>
+          <span class="details"><span class="session">7a61</span> · File change</span>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
