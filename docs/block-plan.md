@@ -1,6 +1,6 @@
 # Native block implementation plan
 
-Prerequisites are the reviewed [block design](block.md), PANEL.md,
+Prerequisites are the reviewed [block design](block.md), [PANEL.md](../PANEL.md),
 the v0.2.0 reader and preview.3 API 65. Work in parallel on
 feature/activity-block. Use the same folder for all Lua modules.
 Commit and verify pushes only for assigned paths.
