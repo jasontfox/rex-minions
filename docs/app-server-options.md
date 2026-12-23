@@ -1,0 +1,168 @@
+# What is each agent doing?
+
+**Research for [increment 2](../NEXT-THEME.md).** Recommendation pending
+an isolated interoperability trial. Keep SQLite as the baseline. Offer
+one local Codex app server per user and trust boundary for participating
+clients. Collect status through a private connection. Use verified owner
+events for active operations. Do not route all existing sessions through
+a new process just to power the panel.
+
+## What the user would see
+
+```text
+ Atlas  91ad    Running tests       18s     Live
+ Birch  bb50    Editing 3 files      6s     Live
+ Cedar  fa32    Needs approval       9s     Live
+ River  2d90    Last · Command      42s     Recorded
+
+ Atlas · 91ad   Session 7a61                     Live
+ Running tests · 18s                    2 open tools
+ Plan  2/5 done                         1 in progress
+ Last  File change completed                      23s ago
+```
+
+Fictional examples. Use **Enter** on a focused agent to expand or close
+details, **Esc** to return. Up/Down moves focus and follows the viewport.
+Retain the highlighted thread across reorders. The session picker takes
+key priority. If a row ends, close its detail and keep the scope.
+Never display unverified information just to fill the space.
+
+| Evidence | Permitted labels | When evidence is missing |
+| --- | --- | --- |
+| Owner reports an active turn | Active, elapsed from known start | Last recorded category and age |
+| Explicit wait flags | Needs approval, Needs input, or both | Unknown, never infer from silence |
+| Matched in-progress command item | Running command, or Running tests for a verified test action | Last · Command |
+| File-change item | Editing N files when actually applying, otherwise Proposed changes | Last · File change |
+| Tool lifecycle | Searching, reading, delegating or using a tool if classified | Generic Tool |
+| Plan update | Completed steps / total and in-progress count | Omit plan |
+| Item completion or failure | Last outcome and age | No invented success |
+
+Wait flags outrank operation labels and pause motion. A pending approval
+is not proof a command started executing. For command labels require
+positive execution evidence beyond a proposal, such as a validated
+execution status transition. For tests require a conservative allowlist
+of unambiguous structured actions. Never evaluate a command or print it.
+Use “Active” when the operation is unknown. No inference from reasoning
+content. For simultaneous items show the newest eligible action plus
+the number of other open items. Separate operation duration, time since
+a wait was first observed and age of the last record.
+
+## Evidence and limits
+
+Reviewed on this host using codex-cli 0.180.0, its app-server, proxy
+and --remote help, and both ordinary and experimental JSON schemas
+generated in a temporary directory. No server was started or attached
+for this planning pass. The earlier local storage study covered 0.179.0.
+
+- [OpenAI app-server guide](https://learn.chatgpt.com/docs/app-server)
+  describes Unix-socket WebSocket transport, initialization, history reads,
+  runtime flags, item lifecycle and client requests. A metadata read does
+  **not** subscribe the reader. Loaded IDs refer to that server's memory.
+  An extra process looking at the same SQLite files cannot establish
+  ownership of another process's running tools.
+- The local CLI accepts an explicit Unix socket for app-server listen
+  and TUI --remote. The installed proxy exposes --sock for a stdio bridge.
+  Prefer testing the bundled proxy first to avoid adding a WebSocket
+  dependency. Verify framing, handshake and disconnect behavior. A socket
+  endpoint is privileged. “Read-only” describes collector behavior, not
+  an enforced authorization boundary on the server.
+- The local v2 ThreadReadResponse schema includes sessionId, id,
+  parentThreadId, status and historyMode. Active flags include
+  waitingOnApproval and waitingOnUserInput. ThreadLoadedListResponse
+  exposes data and nextCursor. ThreadTurnsListParams supports itemsView
+  and paging. History can omit an open tool. ItemStartedNotification,
+  ItemCompletedNotification and TurnPlanUpdatedNotification describe
+  useful events. Neither generated client request set exposed a general
+  thread/subscribe method. Do not infer passive delivery from schema names.
+- [OpenAI hooks guide](https://learn.chatgpt.com/docs/hooks) documents
+  pre/post tool hooks and their coverage limits. Hook handlers can
+  influence work. This makes them an opt-in fallback requiring independent
+  non-interference checks. The existing [feed contract](feed.md) stays
+  available with every option.
+
+## Options
+
+| Path | Benefit | Cost or failure mode | Decision |
+| --- | --- | --- | --- |
+| Existing SQLite watcher | Covers persisted work in one home without client migration | May miss short turns, starts and waits | Always retain |
+| Shared server and separate reader | One local inventory and runtime flags for clients using that server | Cross-client item visibility unproven, shared failure domain | First trial |
+| Event mirror inside a participating owner | Sees the events that client actually receives | Requires an integration point in each supported client | Preferred source of operation detail if separate reader lacks it |
+| Opt-in observation hooks | Could cover some standalone CLI tools | Partial lifecycle, deployment overhead and prompt-flow risk | Secondary experiment only |
+
+An owner mirror is a small adapter in a client we control that copies
+only safe facts from its existing event dispatcher. The stock TUI has
+no verified mirror extension here. Do not assume a proxy pointed at the
+daemon intercepts other clients. If no owner integration is available,
+test hooks in isolation or leave the item-detail gate open. Avoid
+modifying the stock TUI, intercepting client traffic or resuming threads.
+A separate stdio server per panel would miss independent owners and
+multiply collectors. A network-wide server adds unnecessary trust and
+availability risks for this single-host release.
+
+## Proposed observation path
+
+1. Start with an explicitly configured socket in a user-owned 0700
+   directory on the Rex server host. Validate ownership and socket access.
+   Keep any managed daemon opt-in. No public listener, remote control or
+   credential forwarding. Only new consenting clients choose the common
+   endpoint. Do not interrupt, restart or migrate existing sessions.
+2. One watcher-owned adapter initializes its connection and pages
+   thread/loaded/list. Query thread/read with includeTurns=false for
+   newly loaded IDs and refresh status on a bounded rotation. Begin
+   with a two-second inventory, four concurrent reads maximum, a
+   one-second request deadline and a five-second per-thread freshness
+   budget. Mark overflow as recorded when deadlines cannot be met.
+   Measure p95 latency and CPU at 1, 10 and 50 loaded threads before
+   settling the limits. Keep adapter stalls off the SQLite polling path.
+3. Allowlist observation requests. Never issue start, resume, fork,
+   unsubscribe, input, interrupt, approval or settings calls to manage
+   another client's thread. Advertise no request-handling capabilities.
+   If interactive requests reach the observer, shut off that path and
+   fail its routing trial. Verify behavior with and without the observer.
+4. Reconcile using feed identity and full thread ID, validating session
+   and parent against matching owner metadata. A confirmed runtime session
+   may resolve an uncertain root. Surface conflicting confirmed mappings
+   as unresolved. Key observations by connection epoch, thread, turn and
+   item ID. Ignore duplicates and late completions for prior turns.
+   Reconcile events arriving during enumeration. Keep per-item starts,
+   clear them on completion or terminal turn, and never revive a closed
+   item on replay. Reconnect with bounded backoff and a new epoch.
+5. Normalize at ingress into fixed action labels, flags, IDs, counts
+   and timestamps. Discard raw fields including prompts, plans, titles,
+   arguments, paths, commands, output, diffs and reasoning before logging,
+   buffering or writing. Never log raw RPC payloads on errors. Keep
+   ephemeral work excluded by default. A new major dependency needs
+   confirmation. No raw-transcript cache or new network API.
+6. Keep a single atomic activity.json writer. Preserve v1 recorded rows
+   and count for old readers. Add a bounded optional runtime section
+   keyed by thread with its own observation time and coverage, keeping
+   the 1 MiB limit. A new reader unions confirmed running rows even if
+   history lags, deduplicates and suppresses superseded recorded work on
+   a confirmed terminal event for that turn. Never suppress unrelated
+   sessions on a local idle or notLoaded response. A stale adapter drops
+   live claims immediately on disconnect or after five seconds without
+   fresh evidence. Revert to labeled records. A failed whole feed keeps
+   the existing frozen-row warning. Drop enrichment before base rows.
+
+## Trial and decision record required before implementation
+
+Use disposable local profiles, synthetic tasks and a scripted fake owner
+for replay, followed by a real two-client trial on the supported binary.
+Observe a standalone third client as a negative control. Compare the
+same fixture with the observer disconnected. Retain redacted results only.
+
+| Scenario | Pass condition |
+| --- | --- |
+| Two clients, child and separate control | Exact session membership and per-source coverage, no fabricated live control |
+| Long task, overlapping operations, no activity for 90s | Correct current operation where verified, no frozen pulse on stale evidence |
+| Approval, denial, cancellation, user question and automated review | Requests stay with the owner, flags clear, no duplicate prompt or decision |
+| Completion, interrupt, client exit and reconnect | No duplicate rows, stale live claims or late item resurrection |
+| Expired socket, incompatible protocol, 50 loaded IDs | Recorded mode still updates, latency and uncovered IDs reported |
+| Redaction canaries in raw payloads | No canary in files, logs, pane capture or diagnostics |
+
+Record tested versions, which clients were changed, the observation stream
+actually received, status freshness, operation latency, CPU, the approved
+field list, limitations, migration and rollback. Require the demonstrated
+operation to appear within two healthy one-second feed cycles after the
+collector receives it. Verify two panes share one collector. If a trial
+cannot be run, mark its claim unverified and do not advertise it.
