@@ -5,7 +5,8 @@ local function check()
     local view = {status = "ok", sample = now - 1, recent = 3, quiet = 1, rows = {}}
     for i, alias in ipairs({"7a61", "1e03", "3bd9", "f091"}) do
         view.rows[i] = {
-            thread = alias .. "-fixture", short = alias, group = i == 3 and "3bd9" or "7a61",
+            thread = alias .. "-fixture", short = i == 3 and "3b" or alias,
+            group = i == 3 and "?" or "9bc2",
             certain = i ~= 4, name = "Fixture-Long-Name", item = "Command",
             phase = i - 1, age = i == 4 and 100 * 86400 or i, active = i < 4,
         }
@@ -33,6 +34,27 @@ local function check()
             lines[#lines + 1] = line_text
         end
         return result, lines, table.concat(lines, "\n")
+    end
+
+    local function column(line, value)
+        local start = assert(line:find(value, 1, true), "missing " .. value)
+        return utf8.len(line:sub(1, start - 1)) + 1
+    end
+
+    for _, ascii in ipairs({false, true}) do
+        local _, lines = layout(60, 8, 1, true, ascii, 0)
+        local headings = lines[3]
+        for i, row in ipairs(view.rows) do
+            local line = lines[i + 3]
+            local group = i == 4 and "9bc2?" or row.group
+            assert(column(line, "Fixtur") == column(headings, "AGENT")
+                and column(line, row.short) == column(headings, "THREAD")
+                and column(line, group) == column(headings, "SESSION")
+                and column(line, row.item) == column(headings, "LAST RECORD"),
+                "row fields align with headings")
+            local age = i == 4 and "99d+" or i .. "s"
+            assert(line:sub(-#age) == age and utf8.len(line) == 60, "age fits at right edge")
+        end
     end
 
     for _, size in ipairs({{80, 24}, {32, 16}, {24, 6}}) do

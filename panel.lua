@@ -2,6 +2,9 @@ local panel = {}
 
 local bars = { "▂▅█▃", "▅█▃▂", "█▃▂▅", "▃▂▅█" }
 local stars = { "*   ", " *  ", "  * ", "   *" }
+local agent_field = "%-6s  "
+local thread_field = "%-6s  "
+local session_field = "%-7s  "
 
 -- Panel text uses ASCII and single-cell glyphs, so each UTF-8 character is one cell.
 local function cells(text)
@@ -80,14 +83,15 @@ local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
     add("  ")
     local left = pulse .. "  "
     if width >= 32 then
-        local name_field = ("%-6s  "):format(name)
+        local name_field = agent_field:format(name)
         add(name_field, healthy and "bold" or "muted")
         left = left .. name_field
     end
-    add(row.short, "muted")
-    left = left .. row.short
+    local thread = width >= 60 and thread_field:format(row.short) or row.short
+    add(thread, "muted")
+    left = left .. thread
     if width >= 60 then
-        local group_field = ("  %-5s  "):format(group)
+        local group_field = session_field:format(group)
         add(group_field, "muted")
         add(row.item, healthy and "plain" or "muted")
         left = left .. group_field .. row.item
@@ -170,7 +174,9 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     end
 
     if width >= 60 then
-        append("      AGENT   THREAD  SESSION  LAST RECORD", "muted", "AGE", "muted")
+        local headings = "      " .. agent_field:format("AGENT") .. thread_field:format("THREAD")
+            .. session_field:format("SESSION") .. "LAST RECORD"
+        append(headings, "muted", "AGE", "muted")
     end
     local row_height = width >= 60 and 1 or 2
     local footer_height = width < 32 and 2 or 1
