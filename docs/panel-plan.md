@@ -14,8 +14,8 @@ browser study only. No runtime, generated data or dependencies are required.
 2. The tester uses Python standard library unittest to check fenced
    60, 32 and 24-column examples (single-cell symbols), IDs, count of
    six minimum rows and the documented states. Run from the root with
-   python3 -m unittest discover -s tests. The tester can finish without
-   the builder. Both commit only their paths and verify pushes.
+   python3 -m unittest discover -s tests. The Markdown checks can finish without
+   the builder. After the HTML lands the tester adds unittest assertions in tests/test_panel.py for every checklist item below, using html.parser and CSS source checks. Run the same discovery command on the combined result. Both commit only their paths and verify pushes.
 3. After both finish the delivery worker reruns discovery and checks the
    final HTML against step 1 by source inspection. Coordinator verifies
    Leaf displays PANEL.md in the review tab. Any mismatch returns to its
