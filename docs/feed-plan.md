@@ -34,3 +34,11 @@ sh tests/feed.sh on Linux with Python 3.10+ and Rex preview.3. Require
 all assertions and cleanup to pass, return failures to their owners,
 then publish v0.2.0 from the verified integration merge. See feed.md
 for rollback. No deployment to active servers.
+
+The Rex tester creates and removes $temporary_directory/activity.json in
+tests/feed.sh. Explicitly run two reader instances on the same disposable
+server against that file and assert identical results. Implement and assert
+recent-first ordering, then full thread ID within groups, and whole-sample
+rejection on duplicate thread keys with previous rows preserved.
+The coordinator assigns a fifth worker, Release, after the four owners
+finish. Release owns combined verification, THEME.md and delivery.
