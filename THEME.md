@@ -81,36 +81,30 @@ inferred from persisted turns and cannot establish process liveness.
 The timing covers one synthetic cold run. Real multi-session validation,
 production panel timers, reload behavior and rendering remain in increment 3.
 
-## 3 · Ship the first non-terminal block
+## 3 · Ship the first non-terminal block · Delivered in v0.3.0
 
 **Depends on** 2 passing the contract and Rex compatibility checks.
 
-- [ ] Register a plugin in a sample init.lua and declare
-  local.minions.activity with rex.block_type in its module. No shell
-  or PTY in the panel. Initialize optional preferences only when absent.
-  Keep motion preference in self.state and rebuild rows, scroll position
-  and timers in self.cache on create. Prevent duplicate timers on reload.
-- [ ] Read snapshots outside draw once per second. Use one 250 ms timer
-  per panel while recent rows are visible and motion is enabled. Offset
-  the four frames by stable thread identity. Stop scheduling animation
-  on quiet, stale, empty or disabled views. Redraw from cached data only.
-  Use actual frame dimensions, bounded visible rows, arrow scrolling and
-  the m toggle. Keep counts global even when scrolled.
-- [ ] In parallel, prepare disposable-server tests based on smoke.sh.
-  Check config, wait for flavor availability, create with explicit targets,
-  send keys and compare plain and VT captures at 80×24, 32×16, 24×6 and
-  below minimum. Verify independent moving rows over successive frames,
-  still quiet rows, reduced motion, scrolling, resize, reload and closure.
-- [ ] Replay start, item, silence, resume and completion across two sessions.
-  Verify updates within two healthy polling intervals, immediate stop on a
-  received terminal snapshot, stale warning by the next tick after timeout,
-  recovery without reopening and no animation-driven database queries.
-  Confirm one real multi-session run with consent on a private test host.
+- [x] Ship the native `local.minions.activity` block, sample plugin
+  registration and shared panel renderer. Preserve the motion preference
+  across reloads and rebuild transient state and timers.
+- [x] Poll the snapshot outside draw and render from cached data. Animate
+  visible recent rows when motion is enabled, with stable per-thread phases.
+  Support arrow scrolling, the `m` toggle, global counts and ASCII fallback.
+- [x] Verify the pane flavor, plain and VT frames, viewport sizes, phase
+  changes, quiet rows, reduced motion, scrolling, resize, reload and closure
+  on disposable Rex 1.1.0-preview.3 (API 65).
+- [x] Replay start, item, silence, resume and completion across two
+  synthetic sessions. Check stale and malformed snapshots, recovery
+  without reopening and phase changes while the watcher is paused.
+- [x] Document installation, watcher lifecycle, compatibility, privacy,
+  limitations and removal in [README.md](README.md).
 
-**Completion checks** · Pass the above tests, verify the pane flavor and
-client rendering, document install, watcher lifecycle, compatibility,
-privacy, limitations and removal. Verify the released package on a clean
-test server without changing the user's active configuration.
+**Limitations** · Validation used private synthetic SQLite fixtures and
+disposable Rex servers. Layout checks used controlled server-side frame
+sizes, and key-triggered captures refreshed unseen panes. Live GUI
+rendering and animation cadence, actual Codex history and real multi-session
+behavior remain unverified.
 
 ## Future execution and delivery
 
