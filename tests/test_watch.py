@@ -1,6 +1,7 @@
 """Black-box watcher checks against disposable synthetic Codex stores."""
 
 import contextlib
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,8 @@ import sys
 import tempfile
 import time
 import unittest
+
+import watch
 
 
 WATCH = Path(__file__).resolve().parents[1] / "watch.py"
@@ -27,7 +30,7 @@ CREATE TABLE thread_spawn_edges (
 HISTORY_SCHEMA = """
 CREATE TABLE thread_turns (
     thread_id TEXT, turn_id TEXT, root_turn_id TEXT, status TEXT,
-    started_at INTEGER, rollout_ordinal INTEGER
+    started_at INTEGER, rollout_ordinal INTEGER, completed_at INTEGER
 );
 CREATE TABLE thread_items (
     thread_id TEXT, turn_id TEXT, item_type TEXT, completed_at_ms INTEGER,
@@ -86,11 +89,11 @@ class WatchTests(unittest.TestCase):
             self.state.execute("INSERT INTO thread_spawn_edges VALUES (?, ?)", (parent, thread))
 
     def turn(self, thread, turn, ordinal=1, status="inProgress", started=None,
-             root_turn=None):
+             root_turn=None, completed=None):
         self.history.execute(
-            "INSERT INTO thread_turns VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO thread_turns VALUES (?, ?, ?, ?, ?, ?, ?)",
             (thread, turn, root_turn, status,
-             self.timestamp if started is None else started, ordinal),
+             self.timestamp if started is None else started, ordinal, completed),
         )
 
     def item(self, thread, turn, ordinal, kind, completed):
@@ -152,7 +155,8 @@ class WatchTests(unittest.TestCase):
         self.assert_private(raw)
         self.assertLessEqual(len(raw.encode("utf-8")), 1024 * 1024)
         snapshot = json.loads(raw)
-        self.assertEqual(set(snapshot), {"version", "sample", "health", "count", "rows"})
+        required = {"version", "sample", "health", "count", "rows"}
+        self.assertTrue(required <= set(snapshot) <= required | {"feed", "sessions"})
         self.assertEqual(snapshot["version"], 1)
         self.assertIn(snapshot["health"], {"ok", "error"})
         self.assertIs(type(snapshot["sample"]), int)
@@ -162,7 +166,21 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(snapshot["count"], len(snapshot["rows"]))
         self.assertEqual(snapshot["count"], len(self.rows(snapshot)))
         if snapshot["health"] == "error":
+            self.assertEqual(set(snapshot), required)
             self.assertEqual(snapshot["rows"], [])
+        elif "feed" in snapshot:
+            self.assertRegex(snapshot["feed"], r"\A[a-f0-9]{64}\Z")
+        ids = set()
+        for entry in snapshot.get("sessions", []):
+            self.assertEqual(set(entry), {"id", "name", "at", "outcome"})
+            self.assertRegex(entry["id"], r"\A[A-Za-z0-9_-]{1,128}\Z")
+            self.assertNotIn(entry["id"], ids)
+            ids.add(entry["id"])
+            self.assertRegex(entry["name"], r"\A[A-Za-z0-9_-]{1,16}\Z")
+            self.assertIn(entry["outcome"], {"open", "seen", "completed", "interrupted", "failed"})
+            self.assertIs(type(entry["at"]), int)
+            self.assertLessEqual(0, entry["at"])
+            self.assertLessEqual(entry["at"], 2**53 - 1)
         for row in snapshot["rows"]:
             self.assertEqual(set(row), {"thread", "turn", "session", "certain", "name", "item", "at"})
             for key in ("thread", "turn"):
@@ -253,6 +271,12 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(rows["orphan"]["session"], "")
         self.assertEqual(rows["orphan"]["item"], "Other")
         self.assertEqual(rows["unknown-time"]["at"], 0)
+        self.assertEqual(snapshot["sessions"], [
+            {"id": "same-prefix-session-a", "name": "Main", "at": self.timestamp + 3600,
+             "outcome": "open"},
+            {"id": "same-prefix-session-b", "name": "Main", "at": self.timestamp,
+             "outcome": "open"},
+        ])
 
     def test_rollout_header_validation(self):
         outside = self.base / "outside.jsonl"
@@ -362,8 +386,8 @@ class WatchTests(unittest.TestCase):
             self.assertGreaterEqual(failed["sample"], first["sample"])
             recovered = self.database(replacement, HISTORY_SCHEMA)
             recovered.execute(
-                "INSERT INTO thread_turns VALUES (?, ?, ?, ?, ?, ?)",
-                ("root", "replacement", None, "inProgress", self.timestamp, 1),
+                "INSERT INTO thread_turns VALUES (?, ?, ?, ?, ?, ?, ?)",
+                ("root", "replacement", None, "inProgress", self.timestamp, 1, None),
             )
             recovered.commit()
             recovered.close()
@@ -378,6 +402,140 @@ class WatchTests(unittest.TestCase):
         self.once(success=False)
         failed = self.read()
         self.assertEqual((failed["health"], failed["sample"], failed["count"]), ("error", 0, 0))
+
+    def test_recent_limit_archive_outcomes_and_safe_root_labels(self):
+        for index in range(21):
+            thread = f"root-{index:02}"
+            self.thread(thread, session=f"session-{index:02}")
+            self.turn(thread, "finished", status="completed", completed=self.timestamp + index - 30)
+        self.thread("archive", session="discard-archive", archived=True)
+        self.thread("archive-child", parent="archive")
+        self.thread("archived-child", parent="root-01", archived=True)
+        self.thread("unknown", nickname="Unknown")
+        for thread in ("archive", "archive-child", "archived-child", "unknown"):
+            self.turn(thread, "old", status="completed", completed=self.timestamp)
+
+        self.thread("aux-root", session="session-01", nickname="/private-path", role="Auditor")
+        self.thread("child", parent="aux-root", nickname="Child")
+        self.thread("grandchild", parent="child", nickname="Grandchild")
+        self.turn("grandchild", "done", status="failed", completed=self.timestamp - 2)
+        self.turn("child", "interrupted", status="interrupted", completed=self.timestamp - 2)
+        self.turn("child", "zz-tie", ordinal=2, status="completed", completed=self.timestamp - 2)
+        self.thread("failed-child", parent="root-02")
+        self.turn("failed-child", "failed", status="failed", completed=self.timestamp - 1)
+        self.turn("root-03", "seen", ordinal=2, status="completed", started=self.timestamp - 100_000)
+        self.item("root-03", "seen", 1, "agentMessage", self.timestamp * 1000 + 999)
+        self.item("root-03", "seen", 2, "agentMessage", (self.timestamp - 3) * 1000)
+        self.turn("root-04", "seen", ordinal=2, status="failed", started=self.timestamp - 3)
+        self.turn("root-05", "unsupported", ordinal=2, status="unknown", completed=self.timestamp)
+
+        self.once()
+        sessions = self.read()["sessions"]
+        self.assertEqual(len(sessions), 20)
+        self.assertEqual(sessions[:4], [
+            {"id": "session-03", "name": "Main", "at": self.timestamp, "outcome": "seen"},
+            {"id": "session-02", "name": "Main", "at": self.timestamp - 1, "outcome": "failed"},
+            {"id": "session-01", "name": "Auditor", "at": self.timestamp - 2,
+             "outcome": "interrupted"},
+            {"id": "session-04", "name": "Main", "at": self.timestamp - 3, "outcome": "seen"},
+        ])
+        self.assertEqual([entry["id"] for entry in sessions[4:]],
+                         [f"session-{index:02}" for index in range(20, 4, -1)])
+        self.assertEqual({entry["outcome"] for entry in sessions[4:]}, {"completed"})
+
+    def test_recent_expiry_with_cached_data_and_no_writes(self):
+        sample = 2_000_000_000
+        self.thread("root", session="session", nickname="Root")
+        self.turn("root", "done", status="completed", completed=sample - watch.RECENT_SECONDS + 1)
+        self.thread("expired", session="expired")
+        self.turn("expired", "done", status="completed", completed=sample - watch.RECENT_SECONDS)
+        self.thread("future", session="future")
+        self.turn("future", "done", status="completed", completed=sample + 60)
+        self.commit_fixtures()
+        store = watch.Store(self.home, self.db_dir)
+        self.addCleanup(store.close)
+        rows, opened, recent = store.poll(sample)
+        self.assertEqual((rows, opened), ([], []))
+        self.assertEqual([entry["id"] for entry in recent], ["session"])
+        refreshed = store.refreshed
+        self.assertEqual(store.poll(sample + 1), ([], [], []))
+        self.assertEqual(store.refreshed, refreshed)
+
+    def test_legacy_schema_disables_recent_with_either_column_missing(self):
+        self.thread("root", session="session")
+        self.turn("root", "open")
+        self.once()
+        modern = self.read()
+        self.assertIn("sessions", modern)
+        self.state.execute("ALTER TABLE threads DROP COLUMN archived")
+        self.once()
+        legacy = self.read()
+        self.assertNotIn("sessions", legacy)
+        self.assertEqual(legacy["rows"], modern["rows"])
+        self.state.execute("ALTER TABLE threads ADD COLUMN archived INTEGER DEFAULT 0")
+        self.history.execute("ALTER TABLE thread_turns DROP COLUMN completed_at")
+        self.once()
+        legacy = self.read()
+        self.assertNotIn("sessions", legacy)
+        self.assertEqual(legacy["rows"], modern["rows"])
+        self.assertEqual(legacy["feed"], modern["feed"])
+
+    def test_feed_identity_resolves_paths_and_stays_stable_across_writes(self):
+        self.once()
+        first = self.read()["feed"]
+        expected = hashlib.sha256(b"\0".join(
+            os.fsencode(path) for path in (self.home, self.db_dir, self.output)
+        )).hexdigest()
+        self.assertEqual(first, expected)
+        for path in (self.home, self.db_dir, self.output):
+            alias = self.base / "alias"
+            alias.symlink_to(path, target_is_directory=True)
+            paths = tuple(alias if original == path else original
+                          for original in (self.home, self.db_dir, self.output))
+            self.assertEqual(watch.feed_identity(*paths), expected)
+            alias.unlink()
+            paths = tuple(alias if original == path else original
+                          for original in (self.home, self.db_dir, self.output))
+            self.assertNotEqual(watch.feed_identity(*paths), expected)
+        self.thread("root", session="session")
+        self.turn("root", "open")
+        self.once()
+        self.assertEqual(self.read()["feed"], first)
+
+    def test_encoding_prioritizes_rows_at_byte_boundary(self):
+        sample, feed = self.timestamp, "a" * 64
+        opened = [{"id": "open", "name": "Main", "at": sample, "outcome": "open"}]
+        recent = [
+            {"id": f"recent-{index}", "name": "Main", "at": sample - index,
+             "outcome": "completed"}
+            for index in range(2)
+        ]
+        row = {"thread": "root", "turn": "active", "session": "open", "certain": True,
+               "name": "Main", "item": "Turn start", "at": sample}
+        row_size = len(watch.json_bytes(row)) + 1
+        rows = [row] * (watch.LIMIT // row_size - 3)
+        padding = watch.LIMIT - len(watch.encode(sample, "ok", rows, feed, opened, recent[:1]))
+        self.assertGreaterEqual(padding, 0)
+        rows = [*rows[:-1], {**row, "turn": row["turn"] + "x" * padding}]
+        encoded = watch.encode(sample, "ok", rows, feed, opened, recent)
+        self.assertEqual(len(encoded), watch.LIMIT)
+        self.assertEqual(json.loads(encoded)["rows"], rows)
+        self.assertEqual(json.loads(encoded)["sessions"], opened + recent[:1])
+
+        rows[-1]["turn"] += "x" * len(watch.json_bytes(recent[0]))
+        self.assertEqual(json.loads(watch.encode(sample, "ok", rows, feed, opened, recent))[
+            "sessions"], opened)
+        rows[-1]["turn"] += "x" * len(watch.json_bytes(opened[0]))
+        self.assertEqual(json.loads(watch.encode(sample, "ok", rows, feed, opened, recent))[
+            "sessions"], [])
+        rows[-1]["turn"] += "x" * (watch.LIMIT - len(watch.encode(sample, "ok", rows)))
+        bare = watch.encode(sample, "ok", rows, feed, opened, recent)
+        self.assertEqual(len(bare), watch.LIMIT)
+        self.assertEqual(json.loads(bare)["rows"], rows)
+        self.assertNotIn("feed", json.loads(bare))
+        rows[-1]["turn"] += "x"
+        with self.assertRaises(watch.FeedError):
+            watch.encode(sample, "ok", rows, feed, opened, recent)
 
     def test_872_thread_cold_sample(self):
         for index in range(872):
