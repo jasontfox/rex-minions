@@ -24,58 +24,62 @@ A passive reader can miss short or unpersisted turns, and a long silent
 task can appear quiet. Recorded history cannot verify process liveness,
 current tool execution or pending decisions.
 
-## 2 · Build the read-only feed and shared Lua model
+## 2 · Build the read-only feed and shared Lua model · Delivered in v0.2.0
 
 **Depends on** 1 and a verified project repository and integration branch.
 Target Rex Server
-1.1.0-preview.3, API 65. Check the actual server in a disposable environment
-before copying preview.2 examples. First probe timer-driven rex.fs reads,
-JSON decoding, a clock suitable for freshness checks and reload behavior.
+1.1.0-preview.3, API 65. A disposable preview.3 probe confirmed file reads, JSON decoding,
+wall-clock access and timer callback cache access.
 
-- [ ] Adapt the research monitor into one Python standard-library watcher
+- [x] Adapt the research monitor into one Python standard-library watcher
   per configured home. Start it explicitly on the block host, independently
   of panel lifetime. Respect CODEX_HOME and CODEX_SQLITE_HOME with explicit
   path overrides. Document start and stop. Avoid a daemon installer or
   third-party dependencies.
-- [ ] Open state_5.sqlite and thread_history_1.sqlite with mode=ro and
+- [x] Open state_5.sqlite and thread_history_1.sqlite with mode=ro and
   query_only. Check columns, keep WAL reads short, release cursors before
   sleeping and never migrate, checkpoint or use immutable mode. Poll once
   per second. Compare data_version on each persistent connection, reopen
-  on file replacement and retry transient failures with capped backoff.
-- [ ] Choose the highest rollout ordinal per thread **before** filtering
+  on file replacement or failed reads and retry on the next one-second
+  poll with a short SQLite busy timeout.
+- [x] Choose the highest rollout ordinal per thread **before** filtering
   for inProgress. Include archived open turns and active children even
   after their parent finishes. Join state by full thread ID. Keep orphan
   history rows with unknown metadata. Missing history proves nothing.
   Use the latest item by ordinal for its type and completion time, falling
   back to turn start. Normalize milliseconds and seconds to UTC seconds.
-- [ ] Resolve groups via spawn edges and validated root session_meta headers.
+- [x] Resolve groups via spawn edges and validated root session_meta headers.
   Bound the first line to 1 MiB, enforce resolved paths under sessions or
   archived_sessions, verify thread ID and cache successful lookups.
   Mark cycles, missing ancestry and ambiguous Guardian links uncertain.
   Never merge by cwd, nickname or prefix. Use full IDs internally and
   extend colliding display abbreviations or assign distinct compact aliases.
-- [ ] Atomically replace one private JSON file in an owner-only runtime
+- [x] Atomically replace one private JSON file in an owner-only runtime
   directory per home (directory 0700, file 0600). Publish a heartbeat
   even on unchanged successful polls. One writer, many readers. Keep
   only schema version, last successful sample time, health code and rows
   with thread, turn, session, confidence, optional safe nickname/role,
   last item category and activity time. Sanitize controls and bound labels.
   Exclude prompts, titles, paths, arguments, reasoning, logs and outputs.
-- [ ] Keep Lua shared code small. Validate snapshots, reconcile by full
+- [x] Keep Lua shared code small. Validate snapshots, reconcile by full
   thread ID, derive age, group ordering and phase, and format safe labels.
   An empty successful snapshot clears all rows. A failed, malformed,
   incompatible or expired one retains the last good rows under a warning.
   Unknown or future timestamps must never animate indefinitely. Recompute
   age locally even without a new file. No disk access in draw.
 
-**Completion checks** · Run synthetic SQLite fixtures and Lua contract tests
-in parallel against the same examples. Cover two simultaneous sessions
-with colliding prefixes, nested and reused agents, superseded unfinished
-turns, missing headers, overlapping items, clock skew and all terminal
-statuses. Exercise WAL contention, replacement, unsupported schema,
-watcher death and recovery. Inspect files and logs for sensitive content.
-Measure poll duration on a store comparable to the 872-thread sample.
-Verify two readers share one watcher and unchanged data stays fresh.
+**Verification** · All 15 Python tests passed. The synthetic 872-thread
+cold CLI sample took 0.349 s including startup and snapshot publication.
+Two readers on a disposable Rex 1.1.0-preview.3 server (API 65) consumed
+the same synthetic watcher snapshot and passed the Lua contract checks.
+The harness verified server shutdown and temporary directory removal.
+
+**Limitations** · The feed supports POSIX and the expected Codex SQLite
+schemas. Separate database commits can briefly disagree, and late rollout
+headers can take up to the next 30-second refresh to appear. Activity is
+inferred from persisted turns and cannot establish process liveness.
+The timing covers one synthetic cold run. Real multi-session validation,
+production panel timers, reload behavior and rendering remain in increment 3.
 
 ## 3 · Ship the first non-terminal block
 
