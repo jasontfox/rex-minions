@@ -78,7 +78,9 @@ rx block new -s "$session" -b "$anchor" local.minions.activity '{"path":"/absolu
 ```
 
 Use **Up** and **Down** to scroll by task and **m** to toggle the activity
-pulse. The panel saves the motion choice across plugin reloads. To start
+pulse. Press **v** in the main view to show the running Minions version
+in the footer for four seconds. In the session picker, **v** types into
+the search field. The panel saves the motion choice across plugin reloads. To start
 with the pulse off, pass `{"motion":false}` as the options argument.
 Include `"ascii":true` in that JSON object if your terminal font lacks the
 glyphs or displays them wider than one cell. The panel needs at least 24
@@ -252,6 +254,10 @@ starting the other helper. Reopen each panel with an explicit absolute
 `path`, including for the standard feed, and omit `external`.
 
 ## Test and preview
+
+Before tagging a release, set `VERSION` in `minions.lua` to the full tag
+including the leading `v`. The native block smoke test checks this on tag
+builds. Unreleased builds use a `-dev` suffix.
 
 From the source directory, with the target Rex version on PATH:
 

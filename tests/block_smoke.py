@@ -266,10 +266,16 @@ def check_native_icons(lab):
 
 def run(lab):
     lab.server()
+    config = lab.root / "minions.lua"
+    version = re.search(r'^local VERSION = "([^"]+)"', config.read_text(), re.M)[1]
+    if os.environ.get("GITHUB_REF_TYPE") == "tag":
+        assert version == os.environ["GITHUB_REF_NAME"], "Minions version must match the release tag"
     captures, html = check_native_icons(lab)
     relative = lab.new(path="activity.json")
     lab.key(relative, "m")
     lab.frame(relative, "History unavailable", absent=("activity.json", "No open turns"))
+    lab.key(relative, "v")
+    lab.frame(relative, "History unavailable", f"Minions {version}")
     lab.rx("block", "close", "-s", lab.session, relative)
 
     block = lab.new(path=str(lab.feed))
@@ -355,6 +361,9 @@ def run(lab):
     lab.key(block, "Down")
     frame = lab.frame(block, "Review manifest", "2/3", absent=("Build ios", "Verify release"))
     assert_pair(frame, "Review manifest", "s222")
+    lab.key(block, "v")
+    lab.frame(block, "Review manifest", f"Minions {version}", "2/3")
+    lab.frame(block, "Review manifest", "m motion on", "2/3", absent=(f"Minions {version}",))
     lab.key(block, "Down")
     frame = lab.frame(block, "Verify release", "3/3", absent=("Build ios", "Review manifest"))
     assert_pair(frame, "Verify release", "s111")
@@ -409,9 +418,10 @@ def run(lab):
     frozen = lab.frame(block, "m motion off", "✎", absent=PULSES)
     assert_private(frozen, "a111", "b223", "c333", "File change", "Turn start")
     assert "s111" in frozen and "s222" in frozen, frozen
-    config = lab.root / "minions.lua"
-    with config.open("a") as lua:
-        lua.write("\n-- Reload smoke test\n")
+    config.write_text(config.read_text().replace(f'local VERSION = "{version}"',
+                                                 'local VERSION = "v9.9.9-test"'))
+    lab.key(block, "v")
+    lab.frame(block, f"Minions {version}", absent=("v9.9.9-test",))
     lab.rx("config", "reload")
     lab.frame(block, "m motion off", "✎", absent=PULSES)
     until("plugin restarted on reload",
@@ -419,6 +429,12 @@ def run(lab):
                                  (lab.root / "rex.log").read_text())),
           lambda starts: starts >= 2)
 
+    lab.key(block, "v")
+    lab.frame(block, "Minions v9.9.9-test")
+    lab.key(block, "s")
+    lab.key(block, "v")
+    lab.frame(block, "Search: v", absent=("Minions v9.9.9-test",))
+    lab.key(block, "Escape")
     lab.key(block, "m")
     lab.frame(block, "m motion on", "2 recent")
     lab.resize(block, 24, 6)
