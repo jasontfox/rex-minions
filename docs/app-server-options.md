@@ -172,7 +172,7 @@ cannot be run, mark its claim unverified and do not advertise it.
 Keep the [picker identity contract](session-picker.md) unchanged.
 The decision concerns what a user can observe with the installed
 Codex 0.180.0 clients. Test the bundled proxy against an explicit
-private Unix socket. If framing differs, use a local standard-library
+private Unix socket. If framing differs, use a local Python socket and struct implementation of a masked RFC 6455
 WebSocket client. Start two independent owner connections and a passive
 observer, plus a separate control server and home. Compare with a run
 without the observer. Use fresh temporary HOME and CODEX_HOME, no inherited
@@ -191,3 +191,21 @@ fails, retain SQLite and document exactly what is missing. Preserve
 redacted aggregate measurements and reproducible trial instructions.
 Never publish payloads or local identifiers. Stop all trial processes
 and remove temporary homes even on failure.
+
+The participating client candidate is a new opt-in app-server API client
+that starts its own thread and turn and reduces its incoming notifications
+before emitting a private summary. Test that path directly with an owner
+driver. Separately test the bundled TUI or supported hooks for equivalent
+coverage. Record unavailable fields if no supported integration exists.
+Never intercept another client's connection.
+
+| 0.180.0 input | Retain and verify against the scripted task |
+| --- | --- |
+| thread/read thread.id, sessionId, parentThreadId, ephemeral | Match owner IDs and control exclusion, discard ephemeral |
+| thread.status or thread/status/changed status.type and activeFlags | Map active and wait enums only, compare first observed monotonic wait time and flag removal with owner request and resolution |
+| turn/started and turn/completed turn.id, startedAt, status | Compare elapsed seconds with fixture clock, clear all operations on terminal status |
+| item/started and item/completed threadId, turnId, item.id, startedAtMs, completedAtMs | Pair by epoch and IDs, compare duration and open count with overlapping operations |
+| item.type, status, processId, commandActions | Require a running process validated by a fixture marker for execution, never infer a test from raw command text. Omit test labels unless structured actions prove the classification |
+| fileChange status and changes length | Compare with actual mutation timing, retain only count and proposal state unless application is proven |
+| Tool item type and status | Fixed category only, check start and end, discard tool arguments and results |
+| turn/plan/updated plan[].status | Count by enum, compare against scripted transitions, discard text |
