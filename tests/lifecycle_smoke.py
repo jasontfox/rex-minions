@@ -253,7 +253,8 @@ def manual_contention():
         lab.published()
         panel = lab.open_panel()
         lab.panel_frame(panel, TASK)
-        until("initial lock probe", lab.launches, lambda rows: len(rows) == 2)
+        launches = until("initial lock probe", lab.launches, lambda rows: len(rows) == 2)
+        lab.gone(launches[-1][0])
         for health in ("ok", "error"):
             if health == "error":
                 database.rename(offline)
@@ -268,7 +269,9 @@ def manual_contention():
         lab.published("error", after=beat)
         assert lab.only_writer() == manual.pid
         panel = lab.open_panel()
-        until("probe after reopening", lab.launches, lambda rows: len(rows) == 3)
+        launches = until("probe after reopening", lab.launches, lambda rows: len(rows) == 3)
+        lab.gone(launches[-1][0])
+        assert lab.only_writer() == manual.pid
         stop(manual)
         current = lab.only_writer(old=manual.pid)
         lab.published("error", after=lab.publication()[0])
