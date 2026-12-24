@@ -1,6 +1,6 @@
 # Minions · Start the watcher with the block
 
-**Default feed packaged for v0.6.0 · process supervision is next**
+**Process supervision for v0.7.0 · Docker verification is next**
 
 Opening Minions should be enough. On a standard install in Docker, the
 first panel starts the watcher in the background, other panels share it,
@@ -103,6 +103,12 @@ or helper files give a short actionable warning. Verify no child during
 configuration checks, plugin load or external-only use.
 
 ### 2 · Share and supervise the process
+
+The v0.7.0 implementation starts one managed watcher on panel demand and
+shares it across sessions on the same Rex server. The [supervision
+design](docs/watcher-supervision.md) records the ownership, retry and
+manual-writer behavior. The disposable Rex lifecycle suite exercises
+launch, shutdown, recovery and coexistence.
 
 **Depends on** 1. Keep one pending launch, one owned handle and an
 idempotent set of registered blocks per managed feed. Never serialize a
