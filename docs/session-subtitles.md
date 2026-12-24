@@ -32,3 +32,11 @@ Check native and plain captures at 24×6, 32×16, 60×16 and 80×24, even
 and odd body heights, compact scroll through the last item, quiet boundary,
 uncertain sessions, repeated labels, stale recovery, motion, ASCII,
 selection and reload. Inspect the actual colored result in Leaf.
+
+## Implemented layout
+
+![Native task list with indented session IDs](session-subtitles.png)
+
+This 40×16 example renders a disposable Rex HTML capture with synthetic
+tasks and motion off. The terminal uses one cell size. Session IDs use
+regular weight and a muted color. Extra room separates tasks and sections.
