@@ -84,7 +84,7 @@ def publish(lab, now, entries, *, rows=(), token=TOKEN, path=None):
 
 def row(thread, session, now, certain=True, age=0):
     return dict(thread=thread, turn="turn", session=session, certain=certain,
-                name="Atlas", at=now - age, item="Command")
+                name="review_manifest", at=now - age, item="Command")
 
 
 def marked(frame):
@@ -101,8 +101,8 @@ def synthetic(lab):
     now = int(time.time())
     rows = [row("lake-row", A, now), row("dune-row", B, now, age=90),
             row("mist-row", A, now, certain=False, age=20)]
-    sessions = [(A, "Atlas", 0, "open"), (B, "Atlas", 90, "open"),
-                ("other-finished", "Cedar", 120, "completed"),
+    sessions = [(A, "review_manifest", 0, "open"), (B, "review_manifest", 90, "open"),
+                ("other-finished", "verify-release", 120, "completed"),
                 ("other-interrupted", "Spruce", 180, "interrupted"),
                 ("other-failed", "Fir", 240, "failed"),
                 ("other-seen", "Alder", 300, "seen")]
@@ -111,17 +111,25 @@ def synthetic(lab):
     keys(lab, block, "s")
     picker = lab.frame(block, "All sessions", "Search", "Unassigned", "Last seen",
                        "Completed", "Interrupted", "Failed")
-    atlas_lines = [line for line in picker.splitlines() if "Atlas" in line]
-    assert len(atlas_lines) == 2, picker
-    aliases = [line.split()[0] for line in atlas_lines]
+    task_lines = [line for line in picker.splitlines() if "Review manifest" in line]
+    assert len(task_lines) == 2, picker
+    aliases = [line.split()[0] for line in task_lines]
     assert len(set(aliases)) == 2 and all(len(alias) == 4 for alias in aliases), picker
     assert "All sessions" in marked(picker), picker
-    assert picker.index("All sessions") < picker.index("Atlas") < picker.index("Cedar"), picker
+    assert picker.index("All sessions") < picker.index("Review manifest") < picker.index("Verify release"), picker
     assert PRIVATE not in picker
+    for separator in ("space", "shift+-"):
+        keys(lab, block, "w", separator, "m", "a", "n")
+        lab.frame(block, "Review manifest", "1/2", absent=("Verify release", "Unassigned"))
+        keys(lab, block, "Escape", "s")
+    for separator in ("space", "-"):
+        keys(lab, block, "y", separator, "r", "e", "l")
+        lab.frame(block, "Verify release", "1/1", absent=("Review manifest", "Unassigned"))
+        keys(lab, block, "Escape", "s")
     keys(lab, block, "shift+b", "e", "t", "a", "Backspace", "a")
-    lab.frame(block, "Atlas", "1/1", absent=("Cedar", "Unassigned"))
+    lab.frame(block, "Review manifest", "1/1", absent=("Verify release", "Unassigned"))
     keys(lab, block, "Enter")
-    lab.frame(block, "Atlas", "dune", "0 recent", "1 quiet", absent=("lake", "mist"))
+    lab.frame(block, "Review manifest", "dune", "0 recent", "1 quiet", absent=("lake", "mist"))
     keys(lab, block, "s")
     picker = lab.frame(block, "Search", "Unassigned")
     assert aliases[1] in marked(picker), picker
@@ -131,14 +139,14 @@ def synthetic(lab):
     # Move from All to Alpha, reorder the source under the cursor, then
     # remove Alpha. Enter must leave the picker open until another move.
     keys(lab, block, "a", "s", "Down")
-    frame = lab.frame(block, "Search", "Atlas")
+    frame = lab.frame(block, "Search", "Review manifest")
     assert aliases[0] in marked(frame), frame
     now = int(time.time())
-    publish(lab, now, [(A, "Atlas", 60, "open"), (B, "Atlas", 0, "open")],
+    publish(lab, now, [(A, "review_manifest", 60, "open"), (B, "review_manifest", 0, "open")],
             rows=[row("lake-row", A, now, age=60), row("dune-row", B, now)])
     frame = lab.frame(block, "Search", "3/3")
     assert aliases[0] in marked(frame), frame
-    publish(lab, now, [(B, "Atlas", 0, "open")], rows=[row("dune-row", B, now)])
+    publish(lab, now, [(B, "review_manifest", 0, "open")], rows=[row("dune-row", B, now)])
     lab.frame(block, "Search", absent=("3/3",))
     keys(lab, block, "Enter")
     lab.frame(block, "Search")
@@ -148,11 +156,11 @@ def synthetic(lab):
     # An uncertain row carrying Alpha's exact ID is still Unassigned.
     publish(lab, int(time.time()), sessions, rows=rows)
     keys(lab, block, "s")
-    lab.frame(block, "Search", "Unassigned", "Cedar")
+    lab.frame(block, "Search", "Unassigned", "Verify release")
     keys(lab, block, "u", "n", "a", "Enter")
     lab.frame(block, "Unassigned", "mist", "1 recent", absent=("lake", "dune"))
     keys(lab, block, "a", "s", "a", "l", "p", "Enter")
-    lab.frame(block, "Atlas", "lake", absent=("mist", "dune"))
+    lab.frame(block, "Review manifest", "lake", absent=("mist", "dune"))
     keys(lab, block, "s")
     lab.resize(block, 24, 6)
     compact = lab.frame(block, "Search")
@@ -180,7 +188,7 @@ def synthetic(lab):
     now = int(time.time())
     publish(lab, now, [(A, PRIVATE, 0, "open")], rows=rows)
     keys(lab, block, "s")
-    lab.frame(block, "Recent unavailable", "Atlas", absent=("PRIVATE", "DO_NOT_CAPTURE"))
+    lab.frame(block, "Recent unavailable", "Review manifest", absent=("PRIVATE", "DO_NOT_CAPTURE"))
     keys(lab, block, "Escape")
     publish(lab, now, sessions, rows=rows, token="b" * 64)
     lab.frame(block, "All sessions", "lake", "dune", "mist")
@@ -198,7 +206,7 @@ def sqlite_fixture(home):
         state.executescript("""
             CREATE TABLE threads (
                 id TEXT PRIMARY KEY, rollout_path TEXT, agent_nickname TEXT,
-                agent_role TEXT, source TEXT, archived INTEGER
+                agent_role TEXT, source TEXT, archived INTEGER, agent_path TEXT
             );
             CREATE TABLE thread_spawn_edges (child_thread_id TEXT, parent_thread_id TEXT);
         """)
@@ -209,11 +217,14 @@ def sqlite_fixture(home):
             rollout = sessions / f"{thread}.jsonl"
             rollout.write_text(json.dumps({"type": "session_meta", "payload": {
                 "id": thread, "session_id": session, "title": PRIVATE}}) + "\n")
-            state.execute("INSERT INTO threads VALUES (?, ?, ?, ?, 'cli', ?)",
-                          (thread, str(rollout), nickname, PRIVATE, archived))
-        state.executemany("INSERT INTO threads VALUES (?, NULL, ?, ?, 'cli', 0)",
-                          (("link-leaf", PRIVATE, "Leaf"), ("fork-branch", None, None),
-                           ("mist-unknown", None, None)))
+            state.execute("INSERT INTO threads VALUES (?, ?, ?, ?, 'cli', ?, ?)",
+                          (thread, str(rollout), nickname, PRIVATE, archived,
+                           "/root/private-scope/publish_release"))
+        state.executemany("INSERT INTO threads VALUES (?, NULL, ?, ?, 'cli', 0, ?)", [
+            ("link-leaf", "LegacyLeaf", "Leaf", "/root/private-scope/sign_build"),
+            ("fork-branch", None, None, None),
+            ("mist-unknown", None, None, None),
+        ])
         state.executemany("INSERT INTO thread_spawn_edges VALUES (?, ?)",
                           (("link-leaf", "fork-branch"), ("fork-branch", "lake-root")))
     history = sqlite3.connect(home / "thread_history_1.sqlite")
@@ -254,24 +265,26 @@ def integration(lab):
         keys(lab, block, "Up")
         lab.frame(block, "link", "dune", "mist", "2 recent", "1 quiet",
                   absent=("PRIVATE", "DO_NOT_CAPTURE"))
+    lab.frame(legacy, "sign_b", absent=("LegacyLeaf",))
     for block, query in ((first, ("a", "l", "p")), (second, ("b", "e", "t"))):
         keys(lab, block, "s", *query)
-        lab.frame(block, "1/1", "Atlas")
+        lab.frame(block, "1/1", "Publish release")
         keys(lab, block, "Enter")
-    lab.frame(first, "link", "Leaf", "1 recent", "0 quiet", absent=("dune", "mist", "PRIVATE"))
+    lab.frame(first, "link", "Sign build", "1 recent", "0 quiet", absent=("dune", "mist", "PRIVATE"))
     lab.frame(second, "dune", "1 recent", "0 quiet", absent=("link", "mist"))
     snapshot = json.loads(lab.feed.read_text())
     assert [item["id"] for item in snapshot["sessions"] if item["outcome"] != "open"] == [
         f"recent-{i:02d}" for i in range(20)], snapshot["sessions"]
-    assert PRIVATE not in lab.feed.read_text()
+    assert all(value not in lab.feed.read_text()
+               for value in (PRIVATE, "Atlas", "LegacyLeaf", "private-scope"))
 
     now = int(time.time())
     with history:
         history.executemany("UPDATE thread_turns SET status = ?, completed_at = ? WHERE thread_id = ?",
                             (("failed", now, "link-leaf"), ("interrupted", now, "dune-root"),
                              ("completed", now, "mist-unknown")))
-    lab.frame(first, "Atlas", "Failed", absent=("link", "No history", "dune"))
-    lab.frame(second, "Atlas", "Interrupted", absent=("dune", "link"))
+    lab.frame(first, "Publish release", "Failed", absent=("link", "No history", "dune"))
+    lab.frame(second, "Publish release", "Interrupted", absent=("dune", "link"))
     lab.frame(legacy, "No open turns recorded")
     with (lab.root / "minions.lua").open("a") as plugin:
         plugin.write("\n-- Picker reload check\n")
@@ -279,8 +292,8 @@ def integration(lab):
     until("plugin restarted", lambda: len(re.findall(r"plugin is up.*plugin=minions\b",
                                                       (lab.root / "rex.log").read_text())),
           lambda count: count >= 2)
-    lab.frame(first, "Atlas", "Failed", absent=("All sessions",))
-    lab.frame(second, "Atlas", "Interrupted", absent=("All sessions",))
+    lab.frame(first, "Publish release", "Failed", absent=("All sessions",))
+    lab.frame(second, "Publish release", "Interrupted", absent=("All sessions",))
 
     # Generate a genuine old feed with an open session, then apply the
     # new reader's picker against it using a second, disposable output.
@@ -294,11 +307,11 @@ def integration(lab):
                    env=lab.env, check=True)
     old_feed = lab.new(path=str(old_output / "activity.json"), motion=False)
     keys(lab, old_feed, "Up")
-    lab.frame(old_feed, "link", "Leaf")
+    lab.frame(old_feed, "link", "LegacyLeaf")
     keys(lab, old_feed, "s", "Down")
-    lab.frame(old_feed, "Recent unavailable", "Leaf")
+    lab.frame(old_feed, "Recent unavailable", "LegacyLeaf")
     keys(lab, old_feed, "Enter")
-    lab.frame(old_feed, "Leaf", "link", absent=("All sessions",))
+    lab.frame(old_feed, "LegacyLeaf", "link", absent=("All sessions",))
     assert watcher.poll() is None
     print("PASS: shared SQLite watcher, nested ancestry, isolated scopes, reload and v0.3.0 interoperability")
 

@@ -7,7 +7,7 @@ local function check()
         view.rows[i] = {
             thread = alias .. "-fixture", short = i == 3 and "3b" or alias,
             group = i == 3 and "?" or "9bc2",
-            certain = i ~= 4, name = "Fixture-Long-Name", item = "Command",
+            certain = i ~= 4, name = "build_ios-signed", item = "Command",
             phase = i - 1, age = i == 4 and 100 * 86400 or i, active = i < 4,
         }
     end
@@ -47,7 +47,7 @@ local function check()
         for i, row in ipairs(view.rows) do
             local line = lines[i + 3]
             local group = i == 4 and "9bc2?" or row.group
-            assert(column(line, "Fixtur") == column(headings, "AGENT")
+            assert(column(line, "Build ios signed") == column(headings, "TASK")
                 and column(line, row.short) == column(headings, "THREAD")
                 and column(line, group) == column(headings, "SESSION")
                 and column(line, row.item) == column(headings, "LAST RECORD"),
@@ -57,7 +57,7 @@ local function check()
         end
     end
 
-    for _, size in ipairs({{80, 24}, {32, 16}, {24, 6}}) do
+    for _, size in ipairs({{80, 24}, {60, 16}, {32, 16}, {24, 6}}) do
         local result, _, output = layout(size[1], size[2], 1, true, false, 0)
         assert(result.first == 1 and result.moving, "top row animates")
         assert(output:find("3 recent") and output:find("1 quiet"), "global counts")
@@ -87,7 +87,8 @@ local function check()
     local narrow, lines = layout(24, 6, 2, true, false, 0)
     assert(narrow.first == 2 and narrow.moving, "one-row scrolling")
     assert(lines[1]:find("All sessions", 1, true) and lines[2]:find("3 recent")
-        and lines[3]:find("1e03", 1, true) and lines[4]:find("Command", 1, true)
+        and lines[3]:find("Build i", 1, true) and lines[3]:find("1e03", 1, true)
+        and lines[4]:find("Command", 1, true)
         and lines[5]:find("2/4", 1, true) and lines[6]:find("m motion on", 1, true),
         "minimum dimensions and row structure")
     local bottom, _, tail = layout(24, 6, 999, true, false, 0)
