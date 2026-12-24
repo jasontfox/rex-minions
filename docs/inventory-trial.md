@@ -1,9 +1,12 @@
 # Codex app-server inventory trial
 
 Codex CLI 0.180.0 on Linux. The shared-server observer found loaded threads
-and read runtime status through a direct Unix-socket WebSocket. It received
-thread-level status changes without joining the owner's turns. Its event
-stream lacked the turn and item lifecycle messages observed by the owners.
+and read runtime status through a direct Unix-socket WebSocket. In the
+root-only fixture it received thread-level status changes without joining
+the owners' turns. The observer received no turn or item lifecycle messages
+in that fixture's completion window. The [owner trial](owner-trial.md)
+separately observed delivery of child lifecycle messages and approval
+requests to the observer.
 The separate SQLite reader continued to update after loss of observer
 coverage.
 

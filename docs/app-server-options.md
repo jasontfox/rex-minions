@@ -1,11 +1,11 @@
 # What is each agent doing?
 
-**Research for [increment 2](../NEXT-THEME.md).** See the [trial decision](#decision-after-the-01800-trials) after
-the isolated interoperability trials. Keep SQLite as the baseline. Offer
-one local Codex app server per user or shared trust boundary for
-participating clients. Collect status through a private connection. Use verified owner
-events for active operations. Do not route all existing sessions through
-a new process just to power the panel.
+**Research for [increment 2](../NEXT-THEME.md).** The original proposal
+kept SQLite as the baseline and considered one local Codex app server
+per user or shared trust boundary for participating clients, status
+collection through a private connection, and verified owner events for
+active operations. See the [trial decision](#decision-after-the-01800-trials)
+for the outcome after isolated interoperability testing.
 
 ## Deployment boundary
 

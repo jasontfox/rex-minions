@@ -3,9 +3,10 @@
 Codex CLI 0.180.0 delivered a real delegated child's interactive approval
 request to the passive observer and another client in the same user and
 trust boundary. This fails the trial's owner-only routing requirement.
-The observer sent no decision and closed at trial teardown. The harness
-measured protocol delivery. No visible prompts or competing decisions
-were tested.
+In the initial trial the observer sent no decision and stayed connected
+through teardown. In the follow-up it disconnected on receipt and the
+parent's decline resolved the approval. The harness measured protocol
+delivery. No visible prompts or competing decisions were tested.
 
 ## Reproduction
 
