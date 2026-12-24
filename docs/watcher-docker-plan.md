@@ -41,3 +41,12 @@ Verify merge tree, remote main and annotated v0.7.1 tag targeting the merge.
 Require the tag workflow at the verified SHA, including downloaded install
 and rollback, before publishing the GitHub release. If it fails, withhold
 publication and preserve the tag. Do not migrate the live installation.
+
+Run each container with --network none and inspect NetworkMode before
+probes. Use --init, explicit SIGTERM, 30s timeout and verify same ID,
+changed StartedAt and die/start event ordering before restored. Cold
+leaves the managed block open and saves session and block IDs, writer PID
+and start ticks in HOME/restart.json. Restored consumes that record and
+closes the verified panel after the data test. Stop before rollback using
+the same volume. Each phase exits zero only on success. Fail fast with
+diagnostics and always clean up isolated resources on failure.
