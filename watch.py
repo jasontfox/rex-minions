@@ -1,6 +1,7 @@
 """Publish a private activity feed from a local Codex store."""
 import argparse
 from contextlib import ExitStack, closing, contextmanager
+import errno
 import fcntl
 import hashlib
 import json
@@ -84,6 +85,10 @@ ORDER BY at DESC, thread_id, turn_id
 
 
 class FeedError(Exception):
+    pass
+
+
+class WriterBusy(Exception):
     pass
 
 
@@ -333,7 +338,12 @@ def writer(directory):
                        0o600, dir_fd=folder)
         stack.callback(os.close, lock)
         check_private(lock, stat.S_IFREG, 0o600)
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            if error.errno in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
+                raise WriterBusy from error
+            raise
         yield folder
 
 
@@ -431,6 +441,9 @@ def main():
             return watch(args, args.directory, folder)
     except KeyboardInterrupt:
         return 130
+    except WriterBusy:
+        print("The feed already has a writer.", file=sys.stderr)
+        return 75
     except (OSError, FeedError, ValueError, RuntimeError):
         print("Could not access the feed directory or start its writer.", file=sys.stderr)
         return 1
