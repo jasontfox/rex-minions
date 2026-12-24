@@ -11,7 +11,7 @@ identifier matching /root/ followed by one or more slash-separated ASCII
 identifier segments (letters, digits, hyphen or underscore, 1–128 each).
 Select the final segment only. Never forward the full hierarchy. Use a
 validated agent_role when that identifier is unavailable, then Main for
-confirmed roots and Agent otherwise. Apply the same policy to session
+confirmed roots and Agent otherwise. Apply the same policy to the confirmed root for session
 metadata. Ignore nicknames, filesystem paths, titles, prompts and commands.
 Keep the v1 name field at most 16 ASCII identifier characters, clipping
 long task slugs at the end. Disambiguate with existing IDs, never by name.
