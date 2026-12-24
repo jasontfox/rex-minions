@@ -77,6 +77,7 @@ local function update_picker(cache, reset)
     local matches, index = {}, nil
     for _, choice in ipairs(cache.choices) do
         if choice.name:lower():find(picker.query, 1, true)
+            or panel.task_label(choice.name):lower():find(picker.query, 1, true)
             or (choice.id and choice.id:lower():find(picker.query, 1, true)) then
             matches[#matches + 1] = choice
             if prior and selected(choice, prior.kind, prior.id) then
