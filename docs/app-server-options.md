@@ -233,10 +233,14 @@ requires_openai_auth = false
 
 For owner delivery, the disposable coordinator launches each participating
 driver with its own inherited anonymous pipe to a test collector. Only
-the driver holds the write end. Close it for all subprocesses. Emit one
+the collector retains the read end and only its paired driver retains the write end. Close all duplicates in the coordinator and unrelated children. Emit one
 bounded JSON line (at most 4096 bytes) per summary, restricted to the
 validated IDs, fixed enums, timestamps and counts above. Use nonblocking
 writes, closing on overflow. Reject malformed records, scope epochs per
 pipe and discard coverage on EOF or timeout. No replies or request IDs
 cross this channel. Verify summary arrival, canary exclusion and disconnect
 independently from the observer. This tests opt-in owner integration only.
+Each driver serves exactly one app-server connection. On disconnect
+retire its pipe and epoch, discard queued summaries, and start a fresh
+driver with a new pipe for the next connection. Test delayed delivery
+from the retired pipe and require it to have no effect.
