@@ -87,6 +87,8 @@ picker keys, and no sensitive labels in captures. Publish the picker release.
 
 ## 2 · Decide how to observe detailed activity
 
+**Gate open after isolated trials.** The [decision](docs/app-server-options.md#decision-after-the-01800-trials) records the missing stock-client execution evidence. Keep recorded activity until the gate passes.
+
 [Research and proposed design](docs/app-server-options.md) compares four
 paths, identifies what Codex 0.180.0 exposes, and specifies the trials.
 Use a private, disposable home and two participating clients plus one
