@@ -10,10 +10,6 @@ local icons = {
 }
 local bars = { "▂", "▅", "█", "▅" }
 local stars = { ".", ":", "*", ":" }
-local task_indent = "    "
-local session_gap = "  "
-local wide_task_width = 16
-local session_width = 5 -- Four alias cells plus the uncertainty marker.
 
 -- Panel text uses ASCII and single-cell glyphs, so each UTF-8 character is one cell.
 local function cells(text)
@@ -34,20 +30,6 @@ end
 
 function panel.task_label(name)
     return (name:gsub("[-_]", " "):gsub("[A-Za-z]", string.upper, 1))
-end
-
-local function compact_task(name, width, ascii)
-    if #name <= width then
-        return name
-    end
-    local prefix = name:sub(1, width - 1)
-    if name:sub(width, width) ~= " " then
-        local words = prefix:match("^(.*) +[^ ]*$")
-        if words and #words >= math.floor(width / 2) then
-            prefix = words
-        end
-    end
-    return (prefix:gsub(" +$", "")) .. (ascii and "~" or "…")
 end
 
 local function line(width)
@@ -112,19 +94,13 @@ local function task_row(row, width, healthy, motion, ascii, tick, now, sample)
         group = group .. "?"
     end
 
-    local task_width = math.min(wide_task_width,
-        width - #task_indent - #session_gap - session_width)
-    local task = compact_task(panel.task_label(row.name or "Agent"), task_width, ascii)
     local spans, add = line(width)
     add(icon, color)
     add(" ")
     add(pulse, "muted")
     add(" ")
-    add(task, healthy and "bold" or "muted")
-    add((" "):rep(task_width - cells(task)))
-    add(session_gap)
-    add(group, "muted")
-    return spans, moving
+    add(panel.task_label(row.name or "Agent"), healthy and "bold" or "muted")
+    return spans, group, moving
 end
 
 function panel.layout(view, width, height, first, motion, ascii, tick, now)
@@ -155,30 +131,48 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     if view and view.scope_kind then
         if view.scope then
             scope = view.scope.alias .. " " .. panel.task_label(view.scope.name)
-            detail = outcomes[view.scope.outcome]
+            if #rows == 0 then
+                detail = outcomes[view.scope.outcome]
+            end
         elseif view.scope_kind == "unassigned" then
             scope = "? Unassigned"
         else
             scope = "Session unavailable"
-            if width >= cells(scope .. separator .. "a all") then
-                scope = scope .. separator .. "a all"
-            else
-                detail = "a all"
+            if #rows == 0 then
+                if width >= cells(scope .. separator .. "a all") then
+                    scope = scope .. separator .. "a all"
+                else
+                    detail = "a all"
+                end
             end
         end
     end
     if healthy then
-        local counts = ("%d recent   %d quiet"):format(view.recent, view.quiet)
-        if width < 32 then
+        local recent = ("%d recent"):format(view.recent)
+        local quiet = ("%d quiet"):format(view.quiet)
+        local count_gap = "   "
+        local counts = recent .. count_gap .. quiet
+        local inline = cells(scope) + cells(counts) < width
+        if not inline and cells(scope) + cells(recent) + cells(quiet) + 1 < width then
+            count_gap = " "
+            counts = recent .. count_gap .. quiet
+            inline = true
+        end
+        if not inline then
             append(scope, "bold")
             if cells(counts) > width then
-                counts = ("%d recent %d quiet"):format(view.recent, view.quiet)
+                count_gap = " "
             end
-            append(counts)
-        else
-            append("CODEX", "bold", counts)
-            append(scope, "muted")
         end
+        local spans, add = line(width)
+        lines[#lines + 1] = spans
+        if inline then
+            add(scope, "bold")
+            add(gap(width, scope, counts))
+        end
+        add(recent, "recent")
+        add(count_gap)
+        add(quiet, "muted")
     else
         append(scope, "bold")
         if not view then
@@ -208,24 +202,47 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         return result
     end
 
-    if width >= 60 then
-        append(task_indent .. "TASK" .. (" "):rep(wide_task_width - #"TASK")
-            .. session_gap .. "SESSION", "muted")
-    end
     local footer_height = width < 32 and 2 or 1
-    local capacity = height - #lines - footer_height
+    local body_height = height - #lines - footer_height
+    local capacity = math.floor(body_height / 2)
     result.first = math.max(1, math.min(first, #rows - capacity + 1))
     local last = math.min(#rows, result.first + capacity - 1)
-    local extra = capacity - (last - result.first + 1)
+    local visible = last - result.first + 1
+    local extra = body_height - 2 * visible
+    local divider
+    if extra > 0 and healthy then
+        for index = result.first + 1, last do
+            if not rows[index].active and rows[index - 1].active then
+                divider = index
+                extra = extra - 1
+                break
+            end
+        end
+    end
+    local gaps = visible - (divider and 2 or 1)
+    local separate_tasks = extra >= gaps
+    local surplus = extra - gaps
+    if surplus >= 2 then
+        append("")
+        extra = extra - 1
+    end
     for index = result.first, last do
-        local row = rows[index]
-        if extra > 0 and healthy and index > result.first
-            and not row.active and rows[index - 1].active then
-            append(width >= 60 and "Quiet / still open" or "Quiet", "muted")
+        if index == divider then
+            if surplus >= 3 then
+                append("")
+                extra = extra - 1
+            end
+            append(width >= 32 and "Quiet / still open" or "Quiet", "muted")
+        elseif index > result.first and separate_tasks then
+            append("")
             extra = extra - 1
         end
-        local spans, moving = task_row(row, width, healthy, motion, ascii, tick, now, view.sample)
+        local spans, group, moving = task_row(rows[index], width, healthy, motion, ascii, tick, now, view.sample)
         lines[#lines + 1] = spans
+        local subtitle, add = line(width)
+        add("      ")
+        add(group, "subtitle")
+        lines[#lines + 1] = subtitle
         result.moving = result.moving or moving
     end
     for _ = 1, extra do
@@ -241,7 +258,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     else
         local hint = position .. "   " .. scroll
         toggle = "s sessions  " .. toggle
-        if cells(hint) + cells(toggle) >= width then
+        if cells(hint) + cells(toggle) >= width - 1 then
             hint = position
         end
         append(hint, "muted", toggle, "muted")

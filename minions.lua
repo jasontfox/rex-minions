@@ -5,6 +5,8 @@ local style = rex.tui.style
 local styles = {
     bold = style { bold = true },
     muted = style { fg = "#93a7bf" },
+    subtitle = style { fg = "#889db9" },
+    recent = style { fg = "#69e1c7" },
     mint = style { fg = "#69e1c7", bold = true },
     amber = style { fg = "#ffd487", bold = true },
 }
