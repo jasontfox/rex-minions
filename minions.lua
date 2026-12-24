@@ -501,6 +501,20 @@ rex.block_type {
     title = "Minions",
     description = "Recorded Codex activity across local sessions.",
     options = { path = "string?", external = "boolean?", motion = "boolean?", ascii = "boolean?" },
+    methods = {
+        set_session = {
+            description = "Filter this Minions block by full Codex session ID.",
+            args = { session_id = "string" },
+            run = function(self, args)
+                if not activity.valid_session_id(args.session_id) then
+                    error("Invalid Codex session_id")
+                end
+                -- A skill can select a session before the first watcher sample.
+                set_scope(self, "session", args.session_id)
+                return { session_id = args.session_id, matched = self.cache.view.scope ~= nil }
+            end,
+        },
+    },
     create = function(self)
         if self.state.motion == nil then
             self.state.motion = self.options.motion ~= false

@@ -19,6 +19,10 @@ local function label(value, limit)
         and value:match("^[A-Za-z0-9_-]+$") ~= nil
 end
 
+function activity.valid_session_id(value)
+    return label(value, 128)
+end
+
 local function valid(snapshot)
     if type(snapshot) ~= "table" or snapshot.version ~= 1
         or not uint(snapshot.sample) or not uint(snapshot.count)
@@ -39,7 +43,7 @@ local function valid(snapshot)
             or type(row) ~= "table" or not label(row.thread, 128)
             or not label(row.turn, 128)
             or type(row.certain) ~= "boolean"
-            or not (label(row.session, 128) or (row.session == "" and not row.certain))
+            or not (activity.valid_session_id(row.session) or (row.session == "" and not row.certain))
             or not label(row.name, 16) or type(row.item) ~= "string" or not items[row.item]
             or not uint(row.at) or threads[row.thread] then
             return false
@@ -100,7 +104,7 @@ local function session_metadata(entries)
     local ids, count = {}, 0
     for index, entry in pairs(entries) do
         if not uint(index) or index < 1 or index > #entries
-            or type(entry) ~= "table" or not label(entry.id, 128)
+            or type(entry) ~= "table" or not activity.valid_session_id(entry.id)
             or not label(entry.name, 16) or not uint(entry.at)
             or not outcomes[entry.outcome] or ids[entry.id] then
             return nil
