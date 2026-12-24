@@ -1,5 +1,6 @@
 local activity = require("activity")
 local panel = require("panel")
+local VERSION = "v0.8.0-dev"
 
 local style = rex.tui.style
 local styles = {
@@ -279,6 +280,10 @@ local function layout(self)
     end
     local result = panel.layout(cache.view, cache.width, cache.height, cache.first,
         self.state.motion, self.options.ascii == true, math.floor(now * 4) % 4, math.floor(now), warning)
+    if cache.version_until and now < cache.version_until and #result.lines > 0 then
+        local text = "Minions " .. VERSION
+        result.lines[#result.lines] = { { text = text:sub(1, cache.width), style = "mint" } }
+    end
     cache.first = result.first
     cache.moving = result.moving
     return result
@@ -414,6 +419,7 @@ local function scroll(self, delta)
 end
 
 local function set_scope(self, kind, id)
+    self.cache.version_until = nil
     self.state.scope_kind, self.state.scope_id = kind, id
     self.cache.picker, self.cache.first = nil, 1
     apply_scope(self)
@@ -422,6 +428,7 @@ end
 
 local function open_picker(self)
     local cache = self.cache
+    cache.version_until = nil
     cache.picker = { query = "", matches = {}, first = 1 }
     update_picker(cache, false)
     for index, choice in ipairs(cache.picker.matches) do
@@ -452,6 +459,9 @@ local function text_key(self, key)
         open_picker(self)
     elseif key == "a" then
         set_scope(self, "all")
+    elseif key == "v" then
+        self.cache.version_until = rex.time.now() + 4
+        refresh(self)
     elseif key == "m" then
         self.state.motion = not self.state.motion
         refresh(self)
@@ -535,6 +545,7 @@ rex.block_type {
         end
         cache.view = { status = "error", sample = 0, rows = {}, recent = 0, quiet = 0 }
         cache.trusted = nil
+        cache.version_until = nil
         cache.picker = nil
         cache.width, cache.height = nil, nil
         cache.first, cache.moving, cache.pending = 1, false, false
