@@ -262,6 +262,11 @@ from the retired pipe and require it to have no effect.
 
 ## Decision after the 0.180.0 trials
 
+**Follow-up, 24 December 2026.** The [ACP feasibility trials](acp-feasibility.md)
+tested a read-only adapter beside stock Codex clients and a participating
+ACP owner. Replay missed live command activity, and the owner could see
+an active tool before the user approved execution. The decision stands.
+
 Keep SQLite as the shipped source. The activity-detail gate stays open.
 A shared trust boundary is sufficient. No multi-user segmentation is
 needed. The missing capability is a supported stock-client stream that
