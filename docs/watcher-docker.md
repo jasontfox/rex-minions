@@ -58,3 +58,9 @@ the same verification to the candidate tag against its peeled commit.
 Gate both PR and tag runs on the Python unit, feed, native block, picker,
 default and lifecycle suites on Linux with the same Rex binary, alongside
 the Docker test. Use a full checkout for the picker's v0.3.0 fixture.
+
+Compare both archives in memory against git archive before materializing
+files. Accept only a single enclosing directory with safe relative names,
+regular files and directories. Reject duplicates, traversal, absolute
+names, links and special entries. Write verified files to fresh staging
+directories only, using the Git manifest's paths and modes.
