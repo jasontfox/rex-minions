@@ -12,13 +12,18 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack, closing
+from html import unescape
 
 REPO = Path(__file__).resolve().parents[1]
 FLAVOR = "local.minions.activity"
 LAYOUT = "local.minionstest.layout"
 CUT = "local.minionscut.activity"
 CSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-PULSES = ("▂▅█▃", "▅█▃▂", "█▃▂▅", "▃▂▅█")
+PULSES = "▂▅█"
+AGES = re.compile(r"\b\d+[smhd]\b")
+MINT = "105;225;199"
+AMBER = "255;212;135"
+MUTED = "147;167;191"
 
 
 def until(label, probe, accept, seconds=8):
@@ -166,17 +171,83 @@ def fixture(root):
     return history
 
 
-def inspect_vt(lab, block, plain, glyph, rgb):
-    vt = lab.capture(block, "vt")
-    assert re.search(r"\x1b\[[0-9;]*38;2;" + rgb + r"(?:;|m)", vt), repr(vt)
-    assert glyph in vt and glyph in plain, repr(vt)
-    unstyled = CSI.sub("", vt)
-    assert glyph in unstyled, repr(vt)
-    return unstyled
+def row_line(frame, task):
+    return next(line for line in frame.splitlines() if task in line)
+
+
+def assert_vt_color(vt_line, text, rgb):
+    prefix, match, _ = vt_line.partition(text)
+    assert match, vt_line
+    color = None
+    for sgr in re.findall(r"\x1b\[([0-9;]*)m", prefix):
+        codes = re.findall(r"38;2;(\d+;\d+;\d+)|(\d+)", sgr or "0")
+        for truecolor, code in codes:
+            if truecolor:
+                color = truecolor
+            elif code in ("0", "39"):
+                color = None
+    assert color == rgb, repr(vt_line)
+
+
+def assert_private(frame, *identifiers):
+    for text in (*identifiers, "THREAD", "LAST RECORD", "Recorded"):
+        assert text not in frame, frame
+    assert not AGES.search(frame), frame
+
+
+def check_native_icons(lab):
+    items = (
+        ("Command", "❯", ">", "Compile", 0, MINT),
+        ("Tool", "⚙", "*", "Inspect", 3, MINT),
+        ("File change", "✎", "/", "Patch", 22, AMBER),
+        ("Message", "✉", "@", "Explain", 24, AMBER),
+        ("Turn start", "▶", "+", "Prepare", 75, MUTED),
+        ("Other", "◇", "?", "Explore", 85, MUTED),
+    )
+    now = int(time.time())
+    feed = lab.feed.with_name("icons.json")
+    rows = [
+        dict(thread=f"t{i:03d}-private", turn="internal-turn", session="s999",
+             certain=i != 5, name=task.lower(), item=item, at=now - age)
+        for i, (item, _, _, task, age, _) in enumerate(items)
+    ]
+    feed.write_text(json.dumps(dict(version=1, health="ok", sample=now, rows=rows, count=len(rows))))
+    captures = []
+    html = None
+    for ascii_mode in (False, True):
+        block = lab.new(path=str(feed), motion=False, ascii=ascii_mode)
+        lab.resize(block, 80, 24)
+        frame = lab.frame(block, "4 recent", "2 quiet", "Explore", "m motion off")
+        vt = lab.capture(block, "vt")
+        heading = row_line(frame, "TASK")
+        assert heading.index("TASK") == 4 and heading.index("SESSION") == 22, frame
+        if ascii_mode:
+            assert frame.isascii(), frame
+        for i, (item, icon, fallback, task, _, rgb) in enumerate(items):
+            line = row_line(frame, task)
+            glyph = fallback if ascii_mode else icon
+            suffix = "s999?" if i == 5 else "s999"
+            assert line.startswith(glyph + "   ") and line.index(task) == 4, frame
+            assert line.index(suffix) == 22 and line.rstrip().endswith(suffix), frame
+            assert item not in line, line
+            vt_line = row_line(vt, task)
+            assert CSI.sub("", vt_line).rstrip() == line.rstrip(), repr(vt_line)
+            assert_vt_color(vt_line, glyph, rgb)
+            assert_vt_color(vt_line, suffix, MUTED)
+        assert_private(frame, *(row["thread"][:4] for row in rows))
+        assert frame.index("Explain") < frame.index("Quiet / still open") < frame.index("Prepare"), frame
+        if not ascii_mode:
+            html = lab.capture(block, "html")
+            assert all(glyph in unescape(html) for _, glyph, _, _, _, _ in items), html
+            captures.append(f"## 80×24\n\n```text\n{frame.rstrip()}\n```\n")
+        lab.rx("block", "close", "-s", lab.session, block)
+    print("PASS: all six native glyphs and ASCII variants align with headings and use exact VT colors", flush=True)
+    return captures, html
 
 
 def run(lab):
     lab.server()
+    captures, html = check_native_icons(lab)
     relative = lab.new(path="activity.json")
     lab.key(relative, "m")
     lab.frame(relative, "History unavailable", absent=("activity.json", "No open turns"))
@@ -195,47 +266,40 @@ def run(lab):
     with history:
         history.executemany("INSERT INTO thread_turns VALUES (?, 'turn', 'inProgress', ?, 1)",
                             (("a111", now), ("b223", now), ("c333", now - 75)))
-    lab.frame(block, "2 recent", "1 quiet", "s111", "s222", "m motion off", "◆", seconds=2.25)
+    lab.frame(block, "2 recent", "1 quiet", "s111", "s222", "m motion off", "▶", seconds=2.25)
 
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'commandExecution', ?, 2)",
                         (int(time.time()) * 1000,))
-    lab.frame(block, "Command", seconds=2.25)
+    lab.frame(block, "❯", "Build ios signed", seconds=2.25)
 
     lab.key(block, "m")
-    lab.frame(block, "m motion on", "a111", "b223", "c333", "Command")
+    lab.frame(block, "m motion on", "❯", "Review manifest", "Verify release")
     info = json.loads(lab.rx("block", "inspect", "-s", lab.session, block, "--json"))
     assert info["block"]["flavor"] == FLAVOR, info["block"]
-    # Preview.3 throttles unseen blocks. Refresh the native frame with an
-    # Up key at the top while the watcher is stopped, so phase changes cannot
-    # depend on database activity. The layout test checks all four frames.
+    # Preview.3 throttles unseen blocks. An Up key refreshes the native
+    # frame so changes can be captured even when the watcher is stopped.
     watcher.send_signal(signal.SIGSTOP)
     seen = set()
 
     def moving(frame):
-        rows = {alias: next(line for line in frame.splitlines() if alias in line)
-                for alias in ("a111", "b223", "c333")}
-        assert rows["c333"].lstrip().startswith("····"), rows
-        first, second = (rows[alias].split()[0] for alias in ("a111", "b223"))
-        assert first in PULSES and second in PULSES and first != second, rows
-        seen.add((first, second))
-        return len(seen) >= 3
+        first = row_line(frame, "Build ios signed")
+        second = row_line(frame, "Review manifest")
+        quiet = row_line(frame, "Verify release")
+        assert first[0] == "❯" and second[0] == quiet[0] == "▶", frame
+        assert quiet[2] == " " and first[2] in PULSES and second[2] in PULSES, frame
+        seen.add(first[2])
+        return len(seen) == 3
 
     def redraw():
         lab.key(block, "Up")
         return lab.capture(block)
 
-    until("independent moving pulses", redraw, moving, 3)
+    until("native pulse states", redraw, moving, 3)
     watcher.send_signal(signal.SIGCONT)
-    captures = []
-
-    lab.key(block, "Up")
-    lab.frame(block, "a111", "1/3", "2 recent", "1 quiet")
 
     def comparable(screen):
-        # Ages may tick between separate plain and VT captures.
-        return [re.sub(r"\b\d+[smhd]\b", "<age>", line.rstrip())
-                for line in CSI.sub("", screen).rstrip().splitlines()]
+        return [line.rstrip() for line in CSI.sub("", screen).rstrip().splitlines()]
 
     lab.key(block, "m")
     lab.frame(block, "m motion off")
@@ -250,108 +314,111 @@ def run(lab):
         matches = comparable(screen)
         for capture in (lab.capture(block, "vt"), lab.frame(cut, *expected), lab.capture(cut, "vt")):
             assert comparable(capture) == matches, (screen, capture)
-        if width >= 60:
-            assert "TASK" in lines[2] and "Build ios signed" in screen, screen
-            assert "Review manifest" in screen and "Verify release" in screen, screen
-        if width == 32:
-            assert "Build ios signe" in screen and "Build ios signed" not in screen, screen
+        assert_private(screen, "a111", "b223", "c333", "Command", "Turn start")
+        if width >= 32 and height >= 6:
+            for task, alias in (("Build ios signed", "s111"), ("Review manifest", "s222"),
+                                ("Verify release", "s111")):
+                line = row_line(screen, task)
+                assert line[2] == " " and line.index(task) == 4 and line.index(alias) == 22, screen
+            assert ("TASK" in screen) == (width >= 60), screen
         if width == 24 and height == 6:
-            assert len(lines) == 6 and "Build ios…" in lines[2], screen
-            assert re.search(r"\d+s$", lines[2]), screen
-            assert "a111 s111 · Command" in lines[3], screen
-        if (width, height) in ((80, 24), (24, 6)):
-            captures.append(f"## {width}×{height}\n\n```text\n{screen.rstrip()}\n```\n")
+            assert len(lines) == 6 and "Build ios…" in lines[2] and "s111" in lines[2], screen
+            assert "Review…" in lines[3] and "s222" in lines[3], screen
+            assert lines[2].index("s111") == lines[3].index("s222") == 19, screen
+            captures.append(f"## 24×6\n\n```text\n{screen.rstrip()}\n```\n")
         lab.rx("block", "close", "-s", lab.session, cut)
     print("PASS: exact native sizes and matching plain/VT frame cuts", flush=True)
 
     lab.resize(block, 24, 6)
     lab.key(block, "m")
-    lab.frame(block, "a111", "1/3", "m motion on")
+    lab.frame(block, "Build ios…", "1/3", "m motion on")
     lab.key(block, "Down")
-    lab.frame(block, "b223", "2/3")
+    lab.frame(block, "Review…", "Verify…", "2/3", absent=("Build ios",))
     lab.key(block, "Down")
-    lab.frame(block, "c333", "3/3", "····")
-    lab.key(block, "Up")
-    lab.frame(block, "b223", "2/3")
+    lab.frame(block, "Review…", "Verify…", "2/3")
 
     # Seed the build task near the quiet threshold, then let it cross without a write.
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'agentMessage', ?, 3)",
                         ((int(time.time()) - 56) * 1000,))
-    lab.frame(block, "b223", "2/3", "2 recent", "1 quiet", seconds=2.25)
-    lab.frame(block, "b223", "1/3", "1 recent", "2 quiet", seconds=6.5)
+    lab.frame(block, "Review…", "2/3", "2 recent", "1 quiet", seconds=2.25)
+    lab.frame(block, "Review…", "1/3", "1 recent", "2 quiet", seconds=6.5)
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'fileChange', ?, 4)",
                         (int(time.time()) * 1000,))
-    lab.frame(block, "a111", "1/3", "2 recent", "File change", seconds=2.25)
+    lab.frame(block, "Build ios…", "1/3", "2 recent", "✎", seconds=2.25)
     lab.resize(block, 80, 24)
 
     watcher.send_signal(signal.SIGSTOP)
     sample = json.loads(lab.feed.read_text())["sample"]
-    stale = lab.frame(block, "Updates paused", "a111", "b223", "c333",
-                      absent=("2 recent", "◆", *PULSES), seconds=max(1, sample + 7.3 - time.time()))
-    inspect_vt(lab, block, stale, "Updates paused", "255;212;135")
+    stale = until("stale frame with rows and no pulse", redraw,
+                  lambda frame: all(word in frame for word in
+                                    ("Updates paused", "last read", "Build ios signed",
+                                     "Review manifest", "Verify release"))
+                  and all(word not in frame for word in ("2 recent", *PULSES)),
+                  seconds=max(1, sample + 8 - time.time()))
+    assert re.search(r"last read \d+s ago", stale), stale
+    stale_vt = lab.capture(block, "vt")
+    assert_vt_color(row_line(stale_vt, "Updates paused"), "Updates paused", AMBER)
+    assert_vt_color(row_line(stale_vt, "Build ios signed"), "✎", MUTED)
     watcher.send_signal(signal.SIGCONT)
-    lab.frame(block, "2 recent", "File change", absent=("Updates paused",), seconds=2.25)
+    recovered = lab.frame(block, "2 recent", "✎", absent=("Updates paused",), seconds=2.25)
+    assert row_line(recovered, "Build ios signed")[2] in PULSES, recovered
 
     watcher.send_signal(signal.SIGSTOP)
     broken = lab.feed.with_suffix(".invalid")
     broken.write_text("{")
     broken.replace(lab.feed)
-    lab.frame(block, "History unavailable", "a111", absent=PULSES, seconds=1.4)
+    lab.frame(block, "History unavailable", "Build ios signed", absent=PULSES, seconds=2.25)
     watcher.send_signal(signal.SIGCONT)
-    lab.frame(block, "2 recent", absent=("History unavailable",), seconds=2.25)
+    recovered = lab.frame(block, "2 recent", absent=("History unavailable",), seconds=2.25)
+    assert row_line(recovered, "Build ios signed")[2] in PULSES, recovered
 
     lab.key(block, "m")
-    frozen = lab.frame(block, "m motion off", "◆", "····", absent=PULSES)
-    unstyled = inspect_vt(lab, block, frozen, "◆", "105;225;199")
-    for alias in ("a111", "b223", "c333", "s111", "s222"):
-        assert alias in unstyled and alias in frozen, (alias, unstyled)
+    frozen = lab.frame(block, "m motion off", "✎", absent=PULSES)
+    assert_private(frozen, "a111", "b223", "c333", "File change", "Turn start")
+    assert "s111" in frozen and "s222" in frozen, frozen
     config = lab.root / "minions.lua"
     with config.open("a") as lua:
         lua.write("\n-- Reload smoke test\n")
     lab.rx("config", "reload")
-    lab.frame(block, "m motion off", "◆", absent=PULSES)
+    lab.frame(block, "m motion off", "✎", absent=PULSES)
     until("plugin restarted on reload",
           lambda: len(re.findall(r"(?m)^.*plugin is up.*plugin=minions\b",
                                  (lab.root / "rex.log").read_text())),
           lambda starts: starts >= 2)
-
-    ascii_block = lab.new(path=str(lab.feed), motion=False, ascii=True)
-    lab.key(ascii_block, "Up")
-    ascii_frame = lab.frame(ascii_block, "m motion off", "+", "....")
-    assert ascii_frame.isascii(), ascii_frame
-    lab.rx("block", "close", "-s", lab.session, ascii_block)
 
     lab.key(block, "m")
     lab.frame(block, "m motion on", "2 recent")
     with history:
         history.executemany("INSERT INTO thread_turns VALUES (?, 'turn', 'completed', ?, 5)",
                             ((alias, now) for alias in ("a111", "b223")))
-    lab.frame(block, "0 recent", "1 quiet", "c333", absent=("a111", "b223", "◆", *PULSES),
-              seconds=2.25)
+    lab.frame(block, "0 recent", "1 quiet", "Verify release",
+              absent=("Build ios signed", "Review manifest", *PULSES), seconds=2.25)
     with history:
         history.execute("INSERT INTO thread_turns VALUES ('c333', 'turn', 'completed', ?, 5)",
                         (now,))
-    lab.frame(block, "No open turns recorded", absent=("c333", "◆", *PULSES), seconds=2.25)
-    # Orphan history is supported and gives us enough rows to overflow the
-    # real default viewport without fabricating client resize support.
+    lab.frame(block, "No open turns recorded", absent=("Verify release", *PULSES), seconds=2.25)
+    # Orphan history overflows the real default viewport. Identity remains private.
     with history:
         history.executemany("INSERT INTO thread_turns VALUES (?, 'scroll', 'inProgress', ?, 1)",
                             ((f"x{i:03d}", now - 75) for i in range(26)))
-    lab.frame(block, "1/26", "26 quiet", "x000", absent=("x025",), seconds=2.25)
+    frame = lab.frame(block, "1/26", "26 quiet", seconds=2.25)
+    capacity = sum(line.startswith("▶") for line in frame.splitlines())
+    assert 1 < capacity < 26, frame
+    assert_private(frame, *(f"x{i:03d}" for i in range(26)))
     lab.key(block, "Down")
-    lab.frame(block, "2/26", "26 quiet", "x001", absent=("x000",))
-    for _ in range(8):
+    lab.frame(block, "2/26", "26 quiet")
+    for _ in range(26 - capacity):
         lab.key(block, "Down")
-    lab.frame(block, "x025", "26 quiet")
+    lab.frame(block, f"{27 - capacity}/26", "26 quiet")
     lab.key(block, "Up")
-    lab.frame(block, "26 quiet", absent=("x025",))
+    lab.frame(block, f"{26 - capacity}/26", "26 quiet")
     lab.rx("block", "close", "-s", lab.session, block)
     listing = lab.rx("block", "list", "-s", lab.session)
     assert block not in listing and lab.anchor in listing, listing
     print("PASS: native frames, keys, synthetic SQLite watcher, degradation, reload and close")
-    return "# Minions task labels\n\n" + "\n".join(captures)
+    return "# Minions activity icons\n\n" + "\n".join(captures), html
 
 
 def main():
@@ -359,7 +426,7 @@ def main():
         root = Path(directory)
         try:
             with ExitStack() as stack:
-                review = run(Lab(root, stack))
+                review, html = run(Lab(root, stack))
         except Exception:
             for name in ("rex.log", "watcher.log"):
                 log = root / name
@@ -368,8 +435,10 @@ def main():
                         if name != "rex.log" or re.search(r"WARN|ERROR", line):
                             print(line, file=sys.stderr)
             raise
-    if len(sys.argv) == 2:
+    if len(sys.argv) >= 2:
         Path(sys.argv[1]).write_text(review)
+    if len(sys.argv) >= 3:
+        Path(sys.argv[2]).write_text(html)
 
 
 if __name__ == "__main__":
