@@ -110,12 +110,12 @@ and resets it when the configured path or confirmed feed identity changes.
 
 ## Read the activity
 
-The task column shows the final segment of the delegation name, with its
+The task label shows the final segment of the delegation name, with its
 initial letter capitalized and underscores and hyphens displayed as spaces.
 Rows fall back to their role,
 then to **Main** for confirmed roots or **Agent** for other threads.
-Each task and its session alias share a line. A `?` after the alias marks
-uncertain membership. Narrow panes shorten the task label to fit the alias.
+Each task has its session alias on the line below. A `?` marks uncertain
+membership. The scope header shows the recent and quiet task counts.
 
 | Latest activity | Icon | ASCII |
 | --- | --- | --- |
