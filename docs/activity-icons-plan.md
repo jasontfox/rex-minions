@@ -36,3 +36,13 @@ verifies checks and merge content and publishes an annotated next patch
 tag v0.5.1 if available for this presentation change. Verify the downloaded
 archive against the tag and smoke-test on disposable Rex. Preserve branches
 and report failed steps if blocked.
+
+The layout tester announces the fixture commit SHA once both files include
+the new assertions. Run dependent checks on the combined feature branch
+containing that revision and the panel edits. Include picker edits before
+the final picker run. Assert the exact design sequences at each tick plus
+phase offset modulo four in both glyph modes. Only valid recent healthy
+rows with motion enabled may pulse. Check blank pulses for missing,
+unknown, invalid and future times and resumption after healthy recovery.
+Keep internal IDs for anchor fixtures. Assert visible task rows exclude
+thread aliases and numeric ages while retaining session and uncertainty.
