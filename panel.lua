@@ -103,7 +103,7 @@ local function task_row(row, width, healthy, motion, ascii, tick, now, sample)
     return spans, group, moving
 end
 
-function panel.layout(view, width, height, first, motion, ascii, tick, now)
+function panel.layout(view, width, height, first, motion, ascii, tick, now, installation_hint)
     local lines = {}
     local result = { lines = lines, first = 1, moving = false }
     local function append(text, style, right, right_style)
@@ -187,7 +187,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         else
             local warning = width >= 32 and "History unavailable" .. separator .. "retrying"
                 or "History unavailable"
-            append(warning, "amber")
+            append(installation_hint or warning, "amber")
         end
     end
 
@@ -266,7 +266,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     return result
 end
 
-function panel.picker(view, picker, width, height, ascii, now)
+function panel.picker(view, picker, width, height, ascii, now, installation_hint)
     if width < 24 or height < 6 then
         return panel.layout(view, width, height, 1, false, ascii, 0, now)
     end
@@ -295,7 +295,7 @@ function panel.picker(view, picker, width, height, ascii, now)
     if view.status == "stale" then
         title, style = "Updates paused", "amber"
     elseif view.status == "error" then
-        title, style = width < 32 and "Feed error" or "History unavailable", "amber"
+        title, style = installation_hint or (width < 32 and "Feed error" or "History unavailable"), "amber"
     end
     append(title .. separator .. scope, style)
     append("Search: " .. picker.query:sub(-(width - 8)), "muted")
