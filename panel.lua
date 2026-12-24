@@ -221,9 +221,18 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     end
     local gaps = visible - (divider and 2 or 1)
     local separate_tasks = extra >= gaps
+    local surplus = extra - gaps
+    if surplus >= 2 then
+        append("")
+        extra = extra - 1
+    end
     for index = result.first, last do
         if index == divider then
-            append(width >= 60 and "Quiet / still open" or "Quiet", "muted")
+            if surplus >= 3 then
+                append("")
+                extra = extra - 1
+            end
+            append(width >= 32 and "Quiet / still open" or "Quiet", "muted")
         elseif index > result.first and separate_tasks then
             append("")
             extra = extra - 1
@@ -249,7 +258,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     else
         local hint = position .. "   " .. scroll
         toggle = "s sessions  " .. toggle
-        if cells(hint) + cells(toggle) >= width then
+        if cells(hint) + cells(toggle) >= width - 1 then
             hint = position
         end
         append(hint, "muted", toggle, "muted")
