@@ -214,3 +214,19 @@ Pair denied command and unapplied patch proposals with executed command
 and applied patch cases. Verify the former never emit running or editing
 labels. The positive cases require independent marker and file evidence
 during the operation before permitting any corresponding live label.
+
+In each temporary config.toml use the following provider, substituting
+the port assigned to the fixture's 127.0.0.1 listener. Pass only PATH,
+HOME and CODEX_HOME to Codex. Check the resolved provider and listener
+before turn/start. Abort on mismatch or unexpected authorization headers.
+The fixture serves POST /v1/responses with Responses API SSE events.
+
+```toml
+model_provider = "fixture"
+model = "gpt-5.4"
+[model_providers.fixture]
+name = "Fixture"
+base_url = "http://127.0.0.1:PORT/v1"
+wire_api = "responses"
+requires_openai_auth = false
+```
