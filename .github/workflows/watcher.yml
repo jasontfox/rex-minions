@@ -1,0 +1,83 @@
+name: Watcher verification
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  watcher:
+    name: Watcher ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [suites, Docker]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download and verify Rex
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/rex-bin"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://blob.superlogical.com/download/rex/preview/1e625b63678f34ed0d18abe8de2cce6bd3308c30/rex-linux-amd64.tar.gz \
+            --output "$RUNNER_TEMP/rex.tar.gz"
+          echo "7d550c4a61b7c1ab010a5c560fe495afd0b42bb130e402467c04fdb0ebf8ebf3  $RUNNER_TEMP/rex.tar.gz" \
+            | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/rex.tar.gz" -C "$RUNNER_TEMP/rex-bin" rex
+          version=$("$RUNNER_TEMP/rex-bin/rex" version)
+          echo "$version"
+          grep -Fx 'rex 1.1.0-preview.3' <<< "$version"
+          grep -E '^api: revision 65( |$)' <<< "$version"
+          echo "$RUNNER_TEMP/rex-bin" >> "$GITHUB_PATH"
+
+      - name: Verify rollback source archive
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/jasontfox/rex-minions/archive/refs/tags/v0.5.2.tar.gz \
+            --output "$RUNNER_TEMP/rollback.tar.gz"
+          python3 -B tests/archive.py bc7667d52f72c362627624aa434ff1bf0c6d2744 \
+            "$RUNNER_TEMP/rollback.tar.gz" "$RUNNER_TEMP/rollback"
+
+      - name: Verify candidate source archive
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          commit=$(git rev-parse --verify "HEAD^{commit}")
+          test "$(git rev-parse --verify "${GITHUB_REF}^{commit}")" = "$commit"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/tarball/$commit" \
+            --output "$RUNNER_TEMP/candidate.tar.gz"
+          python3 -B tests/archive.py "$commit" \
+            "$RUNNER_TEMP/candidate.tar.gz" "$RUNNER_TEMP/candidate"
+
+      - name: Run watcher suites
+        if: matrix.suite == 'suites'
+        shell: bash
+        run: |
+          python3 -B -m unittest discover -s tests
+          sh tests/feed.sh
+          sh tests/block.sh
+          python3 -B tests/picker_smoke.py
+          python3 -B tests/default_smoke.py
+          python3 -B tests/lifecycle_smoke.py
+
+      - name: Run restart and rollback in Docker
+        if: matrix.suite == 'Docker'
+        shell: bash
+        run: |
+          candidate="$GITHUB_WORKSPACE"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            candidate="$RUNNER_TEMP/candidate"
+          fi
+          sh tests/docker.sh "$candidate" "$RUNNER_TEMP/rollback" "$RUNNER_TEMP/rex-bin/rex"
