@@ -36,3 +36,11 @@ grouping, scrolling, keyboard selection, ASCII fallback and resize hints.
 Verify all icons, age boundaries, stale recovery, motion, compact and
 wide native frames, privacy of removed fields and v0.3 interoperability.
 Show a disposable native capture in Leaf.
+
+Use whole elapsed seconds (floor nonnegative ages). Cycle ▂ ▅ █ ▅ or
+ASCII . : * : using index (tick + row.phase) modulo four at the existing
+4 Hz rate. Leave the cell blank on stationary, quiet and unhealthy rows.
+Do not animate the icon or change the one-second data poll. Verify every
+glyph's cell allocation in native Rex captures by checking alignment
+with adjacent text. For incompatible fonts set the existing block option
+`"ascii": True` at creation as described in README.md.
