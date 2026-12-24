@@ -50,3 +50,12 @@ and start ticks in HOME/restart.json. Restored consumes that record and
 closes the verified panel after the data test. Stop before rollback using
 the same volume. Each phase exits zero only on success. Fail fast with
 diagnostics and always clean up isolated resources on failure.
+
+The three positional arguments are absolute current source directory,
+absolute v0.5.2 source directory and absolute Rex binary file respectively.
+Both roots supply example/init.lua, minions.lua, activity.lua, panel.lua
+and watch.py. The shell selects the current root for cold and restored,
+then v0.5.2 for rollback, mounting only the selected plugin at /plugin.
+Use rex server run --config /plugin/init.lua --listen unix:///data/rex.sock
+with --state-dir /data/current --restore=true for the first container,
+then --state-dir /data/rollback --restore=false for the old version.
