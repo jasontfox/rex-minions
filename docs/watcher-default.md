@@ -27,3 +27,14 @@ healthy manual feeds, existing stale diagnostics and external mode. Document
 the one-time install, controls, customization and rollback. Test fresh
 no-options open, exact path, custom path, explicit external, missing files,
 safe errors and zero launches on load, config check and external panels.
+
+On Rex 1.1.0-preview.3 API 65, use protected rex.fs.home_dir() and
+rex.fs.script_dir() calls and require absolute results beginning with /.
+If home lookup fails or is invalid, an omitted path has no source, clears
+prior feed state and displays a fixed home configuration hint. Supplied
+absolute paths can still be read externally. Invalid script directory
+disables the default helper only. Reject invalid overrides without fallback.
+Use protected rex.fs.stat on final targets, allowing normal symlinks to
+files. Require kind=file for both and executable=true for Python. Verify
+helper readability with a protected binary read-only open and immediate
+close. Failure gives the corresponding fixed Python or helper hint.
