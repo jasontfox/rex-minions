@@ -95,7 +95,8 @@ at least 24 columns and six rows.
 ## Pick a session
 
 Press **s** to open the picker. Use **Up** and **Down** or type a fragment
-of a safe name or full session ID. Search ignores ASCII letter case.
+of a displayed task label, its original task slug, or the full session ID.
+Search ignores ASCII letter case.
 **Backspace** edits the search, **Enter** applies the highlighted choice,
 and **Escape** keeps the previous scope. Press **a** in the main view to
 restore **All sessions**. **Unassigned** groups open rows whose session
@@ -110,6 +111,13 @@ identity changes.
 
 ## Read the activity
 
+The task column shows the final segment of the delegation name, with its
+initial letter capitalized and underscores and hyphens displayed as spaces.
+Rows fall back to their role,
+then to **Main** for confirmed roots or **Agent** for other threads.
+Narrow panes shorten task labels. Below 32 columns, the thread and session
+aliases share the second line with the last recorded action.
+
 Recent rows have an open turn with a turn start or item completion recorded
 within 60 seconds. Quiet rows are older open turns. Short turns can pass
 between polls, and long silent work can look quiet. The feed cannot verify
@@ -118,7 +126,7 @@ fail or the last successful sample is more than five seconds old, the
 panel shows a warning and freezes any cached rows.
 
 Anyone who can view the pane can read its agent metadata. The snapshot
-includes thread, turn and session IDs, optional sanitized names or roles,
+includes thread, turn and session IDs, sanitized task labels,
 record categories, timestamps, and recent session outcomes. Scoping changes
 the view only. It excludes prompts, titles, paths,
 arguments, reasoning, logs and outputs. See the [feed contract](docs/feed.md).

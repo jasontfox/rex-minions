@@ -101,7 +101,7 @@ class Lab:
         result = self.rx("block", "call", *self.target(layout), "check")
         assert json.loads(result) == {"ok": True}, result
         self.rx("block", "close", "-s", self.session, layout)
-        print("PASS: deterministic Lua layout at 80×24, 32×16, 24×6 and below minimum", flush=True)
+        print("PASS: deterministic Lua layout at 80×24, 60×16, 32×16, 24×6 and below minimum", flush=True)
 
     def target(self, block):
         return ("-s", self.session, "-b", block)
@@ -138,17 +138,18 @@ def fixture(root):
             PRAGMA journal_mode=WAL;
             CREATE TABLE threads (
                 id TEXT PRIMARY KEY, rollout_path TEXT, agent_nickname TEXT,
-                agent_role TEXT, source TEXT
+                agent_role TEXT, source TEXT, agent_path TEXT
             );
             CREATE TABLE thread_spawn_edges (child_thread_id TEXT, parent_thread_id TEXT);
         """)
-        for thread, session, agent in (("a111", "s111", "Atlas"), ("b223", "s222", "Birch"),
-                                       ("c333", "s111", "Cedar")):
+        for thread, session, task in (("a111", "s111", "build_ios-signed"),
+                                      ("b223", "s222", "review_manifest"),
+                                      ("c333", "s111", "verify-release")):
             rollout = sessions / f"{thread}.jsonl"
             rollout.write_text(json.dumps({"type": "session_meta", "payload": {
                 "id": thread, "session_id": session}}) + "\n")
-            db.execute("INSERT INTO threads VALUES (?, ?, ?, NULL, 'cli')",
-                       (thread, str(rollout), agent))
+            db.execute("INSERT INTO threads VALUES (?, ?, 'Legacy', NULL, 'cli', ?)",
+                       (thread, str(rollout), "/root/" + task))
         db.execute("INSERT INTO thread_spawn_edges VALUES ('c333', 'a111')")
     history = sqlite3.connect(root / "thread_history_1.sqlite")
     history.executescript("""
@@ -202,7 +203,7 @@ def run(lab):
     lab.frame(block, "Command", seconds=2.25)
 
     lab.key(block, "m")
-    plain = lab.frame(block, "m motion on", "a111", "b223", "c333", "Command")
+    lab.frame(block, "m motion on", "a111", "b223", "c333", "Command")
     info = json.loads(lab.rx("block", "inspect", "-s", lab.session, block, "--json"))
     assert info["block"]["flavor"] == FLAVOR, info["block"]
     # Preview.3 throttles unseen blocks. Refresh the native frame with an
@@ -226,7 +227,7 @@ def run(lab):
 
     until("independent moving pulses", redraw, moving, 3)
     watcher.send_signal(signal.SIGCONT)
-    review = "# Minions synthetic panel capture\n\n```text\n" + plain.rstrip() + "\n```\n"
+    captures = []
 
     lab.key(block, "Up")
     lab.frame(block, "a111", "1/3", "2 recent", "1 quiet")
@@ -238,7 +239,7 @@ def run(lab):
 
     lab.key(block, "m")
     lab.frame(block, "m motion off")
-    for width, height in ((80, 24), (32, 16), (24, 6), (23, 6), (24, 5)):
+    for width, height in ((80, 24), (60, 16), (32, 16), (24, 6), (23, 6), (24, 5)):
         lab.resize(block, width, height)
         cut = lab.new(CUT, path=str(lab.feed), width=width, height=height, motion=False)
         lab.key(cut, "Up")
@@ -249,8 +250,17 @@ def run(lab):
         matches = comparable(screen)
         for capture in (lab.capture(block, "vt"), lab.frame(cut, *expected), lab.capture(cut, "vt")):
             assert comparable(capture) == matches, (screen, capture)
+        if width >= 60:
+            assert "TASK" in lines[2] and "Build ios signed" in screen, screen
+            assert "Review manifest" in screen and "Verify release" in screen, screen
+        if width == 32:
+            assert "Build ios signe" in screen and "Build ios signed" not in screen, screen
         if width == 24 and height == 6:
-            assert len(lines) == 6 and "a111" in lines[2] and "s111" in lines[3], screen
+            assert len(lines) == 6 and "Build ios…" in lines[2], screen
+            assert re.search(r"\d+s$", lines[2]), screen
+            assert "a111 s111 · Command" in lines[3], screen
+        if (width, height) in ((80, 24), (24, 6)):
+            captures.append(f"## {width}×{height}\n\n```text\n{screen.rstrip()}\n```\n")
         lab.rx("block", "close", "-s", lab.session, cut)
     print("PASS: exact native sizes and matching plain/VT frame cuts", flush=True)
 
@@ -264,7 +274,7 @@ def run(lab):
     lab.key(block, "Up")
     lab.frame(block, "b223", "2/3")
 
-    # Seed Atlas near the quiet threshold, then let it cross without a write.
+    # Seed the build task near the quiet threshold, then let it cross without a write.
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'agentMessage', ?, 3)",
                         ((int(time.time()) - 56) * 1000,))
@@ -341,7 +351,7 @@ def run(lab):
     listing = lab.rx("block", "list", "-s", lab.session)
     assert block not in listing and lab.anchor in listing, listing
     print("PASS: native frames, keys, synthetic SQLite watcher, degradation, reload and close")
-    return review
+    return "# Minions task labels\n\n" + "\n".join(captures)
 
 
 def main():

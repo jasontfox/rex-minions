@@ -30,9 +30,17 @@ Example with illustrative IDs and Unix seconds.
 
 Use ASCII identifiers of 1–128 letters, digits, underscores or hyphens.
 Use an empty session and certain=false for unknown ancestry. A provisional
-root can carry a session with certain=false. Use a sanitized short nickname
-or role (1–16 ASCII letters, digits, underscore or hyphen), else Main for
-a known root or Agent otherwise. Item is one of Turn start, Command,
+root can carry a session with certain=false. For the name, use the final
+segment of a Codex delegation path under `/root/`, with each segment
+matching the ASCII identifier rule. Clip the segment to 16 characters.
+Skip leading separators if the clipped prefix would contain only separators.
+Treat agent, worker, default, subagent and unknown (case-insensitive)
+and segments made entirely of underscores and hyphens as missing. Fall
+back to a role of 1–16 ASCII identifier characters with at least one
+letter or digit, then Main for a
+confirmed root or Agent otherwise. Both delegation path and role
+columns are optional. Legacy snapshots can carry nicknames. Item is one
+of Turn start, Command,
 Message, File change, Tool or Other. Allowlist known item types. Never
 forward free text. Use at=0 for unknown time. All numbers are nonnegative
 safe integers. count is the exact dense row count, needed because Lua
@@ -46,7 +54,9 @@ Starting with v0.4.0, a healthy snapshot can include `feed`, an opaque,
 stable 64-character lowercase hexadecimal identity for the resolved Codex
 home, database directory and feed directory. It can also include `sessions`,
 an array of `{id, name, at, outcome}` records that use the existing ID,
-label and timestamp rules. Outcomes are `open`, `completed`, `interrupted`,
+label and timestamp rules. The session name comes from the confirmed root's
+delegation path or role, with Main as the final fallback. Outcomes are
+`open`, `completed`, `interrupted`,
 `failed` and `seen`. The authoritative open rows provide membership and
 counts. Recent entries cover up to 20 non-archived sessions observed in the
 last 24 hours and exclude sessions already open. `seen` indicates an

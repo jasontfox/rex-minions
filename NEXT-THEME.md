@@ -1,6 +1,6 @@
 # Minions · Session focus and richer activity
 
-**Baseline v0.4.0.** Keep the existing all-session view,
+**Baseline v0.5.0.** Keep the existing all-session view,
 local watcher and vertical pane usable throughout. Each panel owns its
 session selection. No changes to the live installation are part of
 this plan.
@@ -8,8 +8,9 @@ this plan.
 | Order | Deliverable | Depends on | Release or gate |
 | --- | --- | --- | --- |
 | 1 | Quick session picker | v0.3.0 feed | Shipped in v0.4.0 |
-| 2 | App-server research, isolated trials and design decision | 1 identity contract | Open design gate for 3 |
-| 3 | Implement verified activity detail | Completed design and successful evidence checks in 2 | Open, proposed v0.5.0 |
+| 2 | App-server research, isolated trials and design decision | 1 identity contract | Open design gate for 4 |
+| 3 | Delegation task labels | 1 identity contract | Shipped in v0.5.0 |
+| 4 | Implement verified activity detail | Completed design and successful evidence checks in 2 | Blocked, proposed v0.6.0 |
 
 Future releases are proposed additive minor versions. At delivery use the next
 available minor after the latest release, with patch releases for fixes.
@@ -102,7 +103,13 @@ validate the owning-client event path before closing the design. If neither
 path meets the detail goal, keep this gate open and document the missing
 capability. A schema listing alone cannot pass the gate.
 
-## 3 · Ship the verified activity design
+## 3 · Show delegation task labels
+
+Completed in v0.5.0. The [design](docs/task-labels.md) and
+[delivery plan](docs/task-labels-plan.md) describe how the watcher and
+panel display task labels while preserving full IDs and v1 compatibility.
+
+## 4 · Ship the verified activity design
 
 After 2, implement only the proven transport and fallback. Build the
 collector and event reducer alongside a replay-fixture tester. In parallel,
@@ -116,7 +123,7 @@ and restoration of the v0.4.0 watcher. Preserve the installed session picker.
 the research note and a real panel capture distinguishes current work,
 waiting, last recorded activity and loss of coverage. Verify an old reader
 still renders safe recorded rows. Publish the next minor, provisionally
-**v0.5.0**, and smoke-test the downloaded archive.
+**v0.6.0**, and smoke-test the downloaded archive.
 
 ## Execution and delivery controls
 

@@ -2,7 +2,6 @@ local panel = {}
 
 local bars = { "▂▅█▃", "▅█▃▂", "█▃▂▅", "▃▂▅█" }
 local stars = { "*   ", " *  ", "  * ", "   *" }
-local agent_field = "%-6s  "
 local thread_field = "%-6s  "
 local session_field = "%-7s  "
 
@@ -21,6 +20,24 @@ local function clip(text, width)
         start = text:find("[^\128-\191]", start + 1)
     end
     return start and text:sub(1, start - 1) or text
+end
+
+function panel.task_label(name)
+    return (name:gsub("[-_]", " "):gsub("[A-Za-z]", string.upper, 1))
+end
+
+local function compact_task(name, width, ascii)
+    if #name <= width then
+        return name
+    end
+    local prefix = name:sub(1, width - 1)
+    if name:sub(width, width) ~= " " then
+        local words = prefix:match("^(.*) +[^ ]*$")
+        if words and #words >= math.floor(width / 2) then
+            prefix = words
+        end
+    end
+    return (prefix:gsub(" +$", "")) .. (ascii and "~" or "…")
 end
 
 local function line(width)
@@ -65,7 +82,7 @@ local function outcome_text(choice, now)
     end
 end
 
-local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
+local function row_lines(lines, row, width, task_width, healthy, motion, ascii, tick, now)
     local age = row.age
     if age ~= nil and row.at then
         age = now - row.at
@@ -82,7 +99,8 @@ local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
     end
 
     local age_text = age_label(age)
-    local name = (row.name or "Agent"):sub(1, 6)
+    local name = panel.task_label(row.name or "Agent")
+    local compact = width < 32
     local group = row.group
     if not row.certain and group ~= "?" then
         group = group .. "?"
@@ -92,15 +110,18 @@ local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
     lines[#lines + 1] = spans
     add(pulse, recent and "mint" or "muted")
     add("  ")
-    local left = pulse .. "  "
-    if width >= 32 then
-        local name_field = agent_field:format(name)
-        add(name_field, healthy and "bold" or "muted")
-        left = left .. name_field
+    local task = compact and compact_task(name, task_width, ascii)
+        or name:sub(1, task_width)
+    if not compact then
+        task = task .. (" "):rep(task_width - #task + 2)
     end
-    local thread = width >= 60 and thread_field:format(row.short) or row.short
-    add(thread, "muted")
-    left = left .. thread
+    add(task, healthy and "bold" or "muted")
+    local left = pulse .. "  " .. task
+    if not compact then
+        local thread = width >= 60 and thread_field:format(row.short) or row.short
+        add(thread, "muted")
+        left = left .. thread
+    end
     if width >= 60 then
         local group_field = session_field:format(group)
         add(group_field, "muted")
@@ -114,8 +135,13 @@ local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
         spans, add = line(width)
         lines[#lines + 1] = spans
         local separator = ascii and " / " or " · "
-        local indent = math.min(6, width - cells(group .. separator .. row.item))
-        add((" "):rep(indent) .. group, "muted")
+        if compact then
+            add(row.short .. " ", "muted")
+        else
+            local indent = math.min(6, width - cells(group .. separator .. row.item))
+            add((" "):rep(indent), "muted")
+        end
+        add(group, "muted")
         add(separator, "muted")
         add(row.item, healthy and "plain" or "muted")
     end
@@ -150,7 +176,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     local detail
     if view and view.scope_kind then
         if view.scope then
-            scope = view.scope.alias .. " " .. view.scope.name
+            scope = view.scope.alias .. " " .. panel.task_label(view.scope.name)
             detail = outcome_text(view.scope, now)
         elseif view.scope_kind == "unassigned" then
             scope = "? Unassigned"
@@ -210,9 +236,20 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         return result
     end
 
+    local thread_heading = thread_field:format("THREAD")
+    local session_heading = session_field:format("SESSION")
+    local record_heading = "LAST RECORD"
+    -- Reserve the pulse and a gap before the four-cell age.
+    local reserved = 6 + 1 + 4
     if width >= 60 then
-        local headings = "      " .. agent_field:format("AGENT") .. thread_field:format("THREAD")
-            .. session_field:format("SESSION") .. "LAST RECORD"
+        reserved = reserved + 2 + #thread_heading + #session_heading + #record_heading
+    elseif width >= 32 then
+        reserved = reserved + 2 + 4 -- Task padding and a four-cell thread alias.
+    end
+    local task_width = math.min(16, width - reserved)
+    if width >= 60 then
+        local headings = "      TASK" .. (" "):rep(task_width - 4 + 2)
+            .. thread_heading .. session_heading .. record_heading
         append(headings, "muted", "AGE", "muted")
     end
     local row_height = width >= 60 and 1 or 2
@@ -229,7 +266,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
             append(width >= 60 and "Quiet / still open" or "Quiet", "muted")
             extra = extra - 1
         end
-        local moving = row_lines(lines, row, width, healthy, motion, ascii, tick, now)
+        local moving = row_lines(lines, row, width, task_width, healthy, motion, ascii, tick, now)
         result.moving = result.moving or moving
     end
     for _ = 1, extra do
@@ -273,7 +310,7 @@ function panel.picker(view, picker, width, height, ascii, now)
     end
 
     local separator = ascii and " / " or " · "
-    local scope = view.scope and view.scope.alias .. " " .. view.scope.name
+    local scope = view.scope and view.scope.alias .. " " .. panel.task_label(view.scope.name)
         or (view.scope_kind and "Unavailable" or "All sessions")
     if view.scope_kind == "unassigned" then
         scope = "Unassigned"
@@ -309,7 +346,8 @@ function panel.picker(view, picker, width, height, ascii, now)
         elseif choice.kind == "all" then
             right = ("%d open"):format(choice.count)
         end
-        append(marker .. alias .. choice.name, index == selected and "bold" or "plain", right)
+        append(marker .. alias .. panel.task_label(choice.name),
+            index == selected and "bold" or "plain", right)
     end
     if #matches == 0 then
         append("No matches", "muted")
