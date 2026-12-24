@@ -230,3 +230,13 @@ base_url = "http://127.0.0.1:PORT/v1"
 wire_api = "responses"
 requires_openai_auth = false
 ```
+
+For owner delivery, the disposable coordinator launches each participating
+driver with its own inherited anonymous pipe to a test collector. Only
+the driver holds the write end. Close it for all subprocesses. Emit one
+bounded JSON line (at most 4096 bytes) per summary, restricted to the
+validated IDs, fixed enums, timestamps and counts above. Use nonblocking
+writes, closing on overflow. Reject malformed records, scope epochs per
+pipe and discard coverage on EOF or timeout. No replies or request IDs
+cross this channel. Verify summary arrival, canary exclusion and disconnect
+independently from the observer. This tests opt-in owner integration only.
