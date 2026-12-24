@@ -1,6 +1,6 @@
 # Minions · Start the watcher with the block
 
-**Process supervision for v0.7.0 · Docker verification is next**
+**Docker verification prepared for v0.7.1 · Delivery gated on CI**
 
 Opening Minions should be enough. On a standard install in Docker, the
 first panel starts the watcher in the background, other panels share it,
@@ -147,6 +147,13 @@ launcher and sees data without running a script or managing a terminal.
 Verify release installation from the downloaded archive, including
 rollback to v0.5.2 and its manual watcher. Follow repository review,
 branch, PR and release conventions during implementation.
+
+The [Docker delivery plan](docs/watcher-docker-plan.md) adds pull request
+and tag checks for the six local suites and an isolated container run.
+The container run covers cold start, restart with restored panels and
+rollback to the manual watcher in v0.5.2. Publish v0.7.1 after both
+checks pass on the pull request and the tagged merge, including the
+downloaded candidate archive on the tag run.
 
 **Migration is separate from research.** Leave the existing watcher
 running until a managed installation has recognized its feed. During an
