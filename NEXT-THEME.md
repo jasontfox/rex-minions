@@ -1,22 +1,25 @@
 # Minions · Session focus and richer activity
 
-**Planning only · baseline v0.3.0.** Keep the existing all-session view,
+**Baseline v0.4.0.** Keep the existing all-session view,
 local watcher and vertical pane usable throughout. Each panel owns its
 session selection. No changes to the live installation are part of
 this plan.
 
-| Order | Deliverable | Depends on | Proposed release |
+| Order | Deliverable | Depends on | Release or gate |
 | --- | --- | --- | --- |
-| 1 | Quick session picker | v0.3.0 feed | v0.4.0 |
-| 2 | App-server research, isolated trials and design decision | 1 identity contract | Design gate for 3 |
-| 3 | Implement verified activity detail | Completed design and successful evidence checks in 2 | v0.5.0 |
+| 1 | Quick session picker | v0.3.0 feed | Shipped in v0.4.0 |
+| 2 | App-server research, isolated trials and design decision | 1 identity contract | Open design gate for 3 |
+| 3 | Implement verified activity detail | Completed design and successful evidence checks in 2 | Open, proposed v0.5.0 |
 
-These are proposed additive minor versions. At delivery use the next
+Future releases are proposed additive minor versions. At delivery use the next
 available minor after the latest release, with patch releases for fixes.
 Keep research decisions in the repository. Do not consume feature versions
-for planning drafts. Each increment below remains open.
+for planning drafts.
 
 ## 1 · Pick a Codex session quickly
+
+Completed in v0.4.0. The [design](docs/session-picker.md) and
+[delivery plan](docs/session-picker-plan.md) describe the implemented picker.
 
 **Goal.** Press **s**, move once or type a few characters, then press
 **Enter**. Keep the default **All sessions**. This scopes the panel to
