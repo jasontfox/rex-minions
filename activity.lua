@@ -50,14 +50,8 @@ local function valid(snapshot)
     return count == snapshot.count
 end
 
-local function aliases(rows)
-    local ids, result, used = {}, {}, {}
-    for _, row in ipairs(rows) do
-        ids[row.thread] = true
-        if row.session ~= "" then
-            ids[row.session] = true
-        end
-    end
+local function aliases(ids, pad)
+    local result, used = {}, {}
     local ordered = {}
     for id in pairs(ids) do
         ordered[#ordered + 1] = id
@@ -65,9 +59,21 @@ local function aliases(rows)
     table.sort(ordered)
     for _, id in ipairs(ordered) do
         local prefix = id:sub(1, 4)
+        if pad then
+            prefix = prefix .. ("_"):rep(4 - #prefix)
+        end
         if not used[prefix] then
             result[id] = prefix
             used[prefix] = true
+        end
+    end
+    if pad then
+        for _, id in ipairs(ordered) do
+            local suffix = id:sub(-4)
+            if not result[id] and #suffix == 4 and not used[suffix] then
+                result[id] = suffix
+                used[suffix] = true
+            end
         end
     end
     local next_alias = 0
@@ -85,6 +91,28 @@ local function aliases(rows)
     return result
 end
 
+local outcomes = { open = true, completed = true, interrupted = true, failed = true, seen = true }
+
+local function session_metadata(entries)
+    if type(entries) ~= "table" then
+        return nil
+    end
+    local ids, count = {}, 0
+    for index, entry in pairs(entries) do
+        if not uint(index) or index < 1 or index > #entries
+            or type(entry) ~= "table" or not label(entry.id, 128)
+            or not label(entry.name, 16) or not uint(entry.at)
+            or not outcomes[entry.outcome] or ids[entry.id] then
+            return nil
+        end
+        ids[entry.id] = true
+        count = count + 1
+    end
+    if count == #entries then
+        return entries
+    end
+end
+
 local function phase(id)
     local value = 0
     for i = 1, #id do
@@ -100,6 +128,10 @@ local function load_snapshot(path)
     end
     local decoded, snapshot = pcall(rex.json.decode, raw)
     if decoded and valid(snapshot) then
+        local feed = snapshot.feed
+        snapshot.feed = type(feed) == "string" and #feed == 64
+            and feed:match("^[0-9a-f]+$") or nil
+        snapshot.sessions = session_metadata(snapshot.sessions)
         return snapshot
     end
 end
@@ -116,12 +148,22 @@ function activity.read(path, previous, now)
 
     local source = status == "ok" and snapshot or previous
     local sample = source and source.sample or 0
-    local view = { status = status, sample = sample, recent = 0, quiet = 0, rows = {} }
+    local view = {
+        status = status, sample = sample, recent = 0, quiet = 0, rows = {},
+        feed = source and source.feed, sessions = source and source.sessions,
+    }
     if not source then
         return view
     end
 
-    local names = aliases(source.rows)
+    local ids = {}
+    for _, row in ipairs(source.rows) do
+        ids[row.thread] = true
+        if row.session ~= "" then
+            ids[row.session] = true
+        end
+    end
+    local names = aliases(ids)
     for _, row in ipairs(source.rows) do
         local age
         if row.at > 0 and row.at <= sample and row.at <= now then
@@ -148,6 +190,98 @@ function activity.read(path, previous, now)
         end)
     end
     return view
+end
+
+local function newest(a, b)
+    if a.at ~= b.at then
+        return a.at > b.at
+    end
+    return (a.id or "") < (b.id or "")
+end
+
+function activity.membership(row)
+    if row.certain then
+        return "session", row.session
+    end
+    return "unassigned"
+end
+
+function activity.choices(view)
+    local ids, groups, open, recent = {}, {}, {}, {}
+    local all = { kind = "all", name = "All sessions", count = #view.rows }
+    local unassigned = { kind = "unassigned", alias = "?", name = "Unassigned",
+        count = 0, at = 0, outcome = "open" }
+    for _, row in ipairs(view.rows) do
+        local _, id = activity.membership(row)
+        local group = unassigned
+        if id then
+            group = groups[id]
+            if not group then
+                group = { kind = "session", id = id, count = 0, at = 0, outcome = "open" }
+                groups[id], ids[id] = group, true
+                open[#open + 1] = group
+            end
+            if not group.thread or row.thread < group.thread then
+                group.thread, group.name = row.thread, row.name
+            end
+        end
+        group.count = group.count + 1
+        if row.at <= view.sample then
+            group.at = math.max(group.at, row.at)
+        end
+    end
+    if unassigned.count > 0 then
+        open[#open + 1] = unassigned
+    end
+    for _, entry in ipairs(view.sessions or {}) do
+        local group = groups[entry.id]
+        if group and entry.outcome == "open" then
+            group.name = entry.name
+        elseif not group and entry.outcome ~= "open" and entry.at > 0
+            and entry.at <= view.sample and view.sample - entry.at < 86400 then
+            recent[#recent + 1] = { kind = "session", id = entry.id, name = entry.name,
+                count = 0, at = entry.at, outcome = entry.outcome }
+            ids[entry.id] = true
+        end
+    end
+    table.sort(open, newest)
+    table.sort(recent, newest)
+    local names = aliases(ids, true)
+    local choices = { all }
+    for _, list in ipairs({ open, recent }) do
+        for _, choice in ipairs(list) do
+            choice.alias = choice.alias or names[choice.id]
+            choices[#choices + 1] = choice
+        end
+    end
+    return choices
+end
+
+function activity.scope(view, choice, kind, id)
+    if kind == "all" then
+        return view
+    end
+    local scoped = { status = view.status, sample = view.sample, rows = {},
+        recent = 0, quiet = 0, scope = choice, scope_kind = kind }
+    for _, row in ipairs(view.rows) do
+        local row_kind, row_id = activity.membership(row)
+        if kind == row_kind and id == row_id then
+            local copy = {}
+            for key, value in pairs(row) do
+                copy[key] = value
+            end
+            copy.group = choice and choice.alias or "?"
+            scoped.rows[#scoped.rows + 1] = copy
+            if view.status == "ok" then
+                if row.active then
+                    scoped.recent = scoped.recent + 1
+                else
+                    scoped.quiet = scoped.quiet + 1
+                end
+            end
+        end
+    end
+    return scoped
 end
 
 return activity

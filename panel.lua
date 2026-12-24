@@ -54,6 +54,17 @@ local function gap(width, left, right)
     return (" "):rep(math.max(1, width - cells(left) - cells(right)))
 end
 
+local outcomes = {
+    completed = "Completed", interrupted = "Interrupted", failed = "Failed", seen = "Last seen",
+}
+
+local function outcome_text(choice, now)
+    local outcome = outcomes[choice.outcome]
+    if outcome then
+        return outcome .. " " .. age_label(now - choice.at)
+    end
+end
+
 local function row_lines(lines, row, width, healthy, motion, ascii, tick, now)
     local age = row.age
     if age ~= nil and row.at then
@@ -136,17 +147,39 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     local separator = ascii and " / " or " · "
     local sampled = view and age_label(now - view.sample)
     local scope = "All sessions"
+    local detail
+    if view and view.scope_kind then
+        if view.scope then
+            scope = view.scope.alias .. " " .. view.scope.name
+            detail = outcome_text(view.scope, now)
+        elseif view.scope_kind == "unassigned" then
+            scope = "? Unassigned"
+        else
+            scope = "Session unavailable"
+            if width >= cells(scope .. separator .. "a all") then
+                scope = scope .. separator .. "a all"
+            else
+                detail = "a all"
+            end
+        end
+    end
     if healthy then
         local counts = ("%d recent   %d quiet"):format(view.recent, view.quiet)
         if width < 32 then
-            append(scope .. separator .. sampled, "bold")
+            local header = scope .. separator .. sampled
+            append(cells(header) <= width and header or scope, "bold")
             if cells(counts) > width then
                 counts = ("%d recent %d quiet"):format(view.recent, view.quiet)
             end
             append(counts)
         else
             append("CODEX", "bold", counts)
-            append(scope, "muted", "Recorded" .. separator .. sampled, "muted")
+            local record = "Recorded" .. separator .. sampled
+            if cells(scope) + cells(record) < width then
+                append(scope, "muted", record, "muted")
+            else
+                append(scope, "muted")
+            end
         end
     else
         append(scope, "bold")
@@ -166,10 +199,14 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         end
     end
 
+    if detail then
+        append(detail, "muted")
+    end
     if #rows == 0 then
         if healthy then
             append("No open turns recorded", "muted")
         end
+        append(view and view.scope_kind and "s sessions   a all" or "s sessions", "muted")
         return result
     end
 
@@ -204,15 +241,99 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     local toggle = motion and "m motion on" or "m motion off"
     if width < 32 then
         append(position .. "   " .. scroll, "muted")
-        append(toggle, "muted")
+        append(toggle, "muted", "s sessions", "muted")
     else
         local hint = position .. "   " .. scroll
+        toggle = "s sessions  " .. toggle
         if cells(hint) + cells(toggle) >= width then
             hint = position
         end
         append(hint, "muted", toggle, "muted")
     end
     return result
+end
+
+function panel.picker(view, picker, width, height, ascii, now)
+    if width < 24 or height < 6 then
+        return panel.layout(view, width, height, 1, false, ascii, 0, now)
+    end
+
+    local lines = {}
+    local function append(text, style, right)
+        local spans, add = line(width)
+        lines[#lines + 1] = spans
+        if right then
+            text = clip(text, width - cells(right) - 1)
+        end
+        add(text, style)
+        if right then
+            add(gap(width, text, right))
+            add(right, style)
+        end
+    end
+
+    local separator = ascii and " / " or " · "
+    local scope = view.scope and view.scope.alias .. " " .. view.scope.name
+        or (view.scope_kind and "Unavailable" or "All sessions")
+    if view.scope_kind == "unassigned" then
+        scope = "Unassigned"
+    end
+    local title, style = "Sessions", "bold"
+    if view.status == "stale" then
+        title, style = "Updates paused", "amber"
+    elseif view.status == "error" then
+        title, style = width < 32 and "Feed error" or "History unavailable", "amber"
+    end
+    append(title .. separator .. scope, style)
+    append("Search: " .. picker.query:sub(-(width - 8)), "muted")
+    local selected, matches = picker.index, picker.matches
+    local headings = height >= 10
+    local capacity = height - (headings and 6 or 4)
+    local first = math.max(1, math.min(picker.first, #matches - capacity + 1))
+    if selected then
+        first = math.max(selected - capacity + 1, math.min(first, selected))
+    end
+    local previous
+    for index = first, math.min(#matches, first + capacity - 1) do
+        local choice = matches[index]
+        local group = choice.kind ~= "all" and (choice.outcome == "open" and "Open" or "Recent")
+        if headings and group and group ~= previous then
+            append(group, "muted")
+        end
+        previous = group
+        local marker = index == selected and "> " or "  "
+        local alias = choice.alias and ("%-4s "):format(choice.alias) or ""
+        local right = outcome_text(choice, now)
+        if choice.outcome == "open" then
+            right = ("%d open %s"):format(choice.count, age_label(choice.at > 0 and now - choice.at or nil))
+        elseif choice.kind == "all" then
+            right = ("%d open"):format(choice.count)
+        end
+        append(marker .. alias .. choice.name, index == selected and "bold" or "plain", right)
+    end
+    if #matches == 0 then
+        append("No matches", "muted")
+    end
+    while #lines < height - 2 do
+        append("")
+    end
+    local position = ("%d/%d"):format(selected or 0, #matches)
+    if not picker.recent_available then
+        position = position .. " Recent unavailable"
+    elseif not selected and #matches > 0 then
+        position = position .. " Move to select"
+    end
+    append(position, "muted")
+    local keys
+    if width >= 40 then
+        keys = (ascii and "Up/Dn" or "↑↓") .. " move   Enter select   Esc cancel"
+    elseif ascii then
+        keys = "Up/Dn  Enter  Esc"
+    else
+        keys = "↑↓ move  Enter  Esc"
+    end
+    append(keys, "muted")
+    return { lines = lines, first = first, moving = false }
 end
 
 return panel
