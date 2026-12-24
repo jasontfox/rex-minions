@@ -209,3 +209,8 @@ Never intercept another client's connection.
 | fileChange status and changes length | Compare with actual mutation timing, retain only count and proposal state unless application is proven |
 | Tool item type and status | Fixed category only, check start and end, discard tool arguments and results |
 | turn/plan/updated plan[].status | Count by enum, compare against scripted transitions, discard text |
+
+Pair denied command and unapplied patch proposals with executed command
+and applied patch cases. Verify the former never emit running or editing
+labels. The positive cases require independent marker and file evidence
+during the operation before permitting any corresponding live label.
