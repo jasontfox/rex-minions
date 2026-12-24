@@ -1,9 +1,18 @@
 local panel = {}
 
-local bars = { "▂▅█▃", "▅█▃▂", "█▃▂▅", "▃▂▅█" }
-local stars = { "*   ", " *  ", "  * ", "   *" }
-local thread_field = "%-6s  "
-local session_field = "%-7s  "
+local icons = {
+    Command = { "❯", ">" },
+    Tool = { "⚙", "*" },
+    ["File change"] = { "✎", "/" },
+    Message = { "✉", "@" },
+    ["Turn start"] = { "▶", "+" },
+    Other = { "◇", "?" },
+}
+local bars = { "▂", "▅", "█", "▅" }
+local stars = { ".", ":", "*", ":" }
+local task_indent = "    "
+local session_gap = "  "
+local wide_task_width = 16
 
 -- Panel text uses ASCII and single-cell glyphs, so each UTF-8 character is one cell.
 local function cells(text)
@@ -75,77 +84,48 @@ local outcomes = {
     completed = "Completed", interrupted = "Interrupted", failed = "Failed", seen = "Last seen",
 }
 
-local function outcome_text(choice, now)
-    local outcome = outcomes[choice.outcome]
-    if outcome then
-        return outcome .. " " .. age_label(now - choice.at)
-    end
-end
-
-local function row_lines(lines, row, width, task_width, healthy, motion, ascii, tick, now)
+local function task_row(row, width, healthy, motion, ascii, tick, now, sample)
     local age = row.age
-    if age ~= nil and row.at then
-        age = now - row.at
+    if row.at ~= nil then
+        if type(row.at) == "number" and row.at > 0 and row.at <= sample then
+            age = now - row.at
+        else
+            age = nil
+        end
     end
-    local recent = healthy and row.active and age ~= nil and age >= 0 and age <= 60
-    local moving = recent and motion
-    local pulse
-    if moving then
-        pulse = (ascii and stars or bars)[(tick + row.phase) % 4 + 1]
-    elseif recent then
-        pulse = ascii and "+   " or "◆   "
-    else
-        pulse = ascii and "...." or "····"
+    local color = "muted"
+    if healthy and type(age) == "number" and age >= 0 and age < math.huge then
+        age = math.floor(age)
+        if age <= 15 then
+            color = "mint"
+        elseif age <= 60 then
+            color = "amber"
+        end
     end
 
-    local age_text = age_label(age)
-    local name = panel.task_label(row.name or "Agent")
-    local compact = width < 32
+    local moving = color ~= "muted" and row.active and motion
+    local pulse = moving and (ascii and stars or bars)[(tick + row.phase) % 4 + 1] or " "
+    local icon = (icons[row.item] or icons.Other)[ascii and 2 or 1]
     local group = row.group
     if not row.certain and group ~= "?" then
         group = group .. "?"
     end
 
+    local task_width = math.min(wide_task_width,
+        width - #task_indent - #session_gap - cells(group))
+    local task = compact_task(panel.task_label(row.name or "Agent"), task_width, ascii)
     local spans, add = line(width)
-    lines[#lines + 1] = spans
-    add(pulse, recent and "mint" or "muted")
-    add("  ")
-    local task = compact and compact_task(name, task_width, ascii)
-        or name:sub(1, task_width)
-    if not compact then
-        task = task .. (" "):rep(task_width - #task + 2)
-    end
+    add(icon, color)
+    add(" ")
+    add(pulse, "muted")
+    add(" ")
     add(task, healthy and "bold" or "muted")
-    local left = pulse .. "  " .. task
-    if not compact then
-        local thread = width >= 60 and thread_field:format(row.short) or row.short
-        add(thread, "muted")
-        left = left .. thread
+    if width >= 32 then
+        add((" "):rep(task_width - cells(task)))
     end
-    if width >= 60 then
-        local group_field = session_field:format(group)
-        add(group_field, "muted")
-        add(row.item, healthy and "plain" or "muted")
-        left = left .. group_field .. row.item
-    end
-    add(gap(width, left, age_text))
-    add(age_text, healthy and "plain" or "muted")
-
-    if width < 60 then
-        spans, add = line(width)
-        lines[#lines + 1] = spans
-        local separator = ascii and " / " or " · "
-        if compact then
-            add(row.short .. " ", "muted")
-        else
-            local indent = math.min(6, width - cells(group .. separator .. row.item))
-            add((" "):rep(indent), "muted")
-        end
-        add(group, "muted")
-        add(separator, "muted")
-        add(row.item, healthy and "plain" or "muted")
-    end
-    return moving
+    add(session_gap)
+    add(group, "muted")
+    return spans, moving
 end
 
 function panel.layout(view, width, height, first, motion, ascii, tick, now)
@@ -171,13 +151,12 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     local rows = view and view.rows or {}
     local healthy = view and view.status == "ok"
     local separator = ascii and " / " or " · "
-    local sampled = view and age_label(now - view.sample)
     local scope = "All sessions"
     local detail
     if view and view.scope_kind then
         if view.scope then
             scope = view.scope.alias .. " " .. panel.task_label(view.scope.name)
-            detail = outcome_text(view.scope, now)
+            detail = outcomes[view.scope.outcome]
         elseif view.scope_kind == "unassigned" then
             scope = "? Unassigned"
         else
@@ -192,20 +171,14 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     if healthy then
         local counts = ("%d recent   %d quiet"):format(view.recent, view.quiet)
         if width < 32 then
-            local header = scope .. separator .. sampled
-            append(cells(header) <= width and header or scope, "bold")
+            append(scope, "bold")
             if cells(counts) > width then
                 counts = ("%d recent %d quiet"):format(view.recent, view.quiet)
             end
             append(counts)
         else
             append("CODEX", "bold", counts)
-            local record = "Recorded" .. separator .. sampled
-            if cells(scope) + cells(record) < width then
-                append(scope, "muted", record, "muted")
-            else
-                append(scope, "muted")
-            end
+            append(scope, "muted")
         end
     else
         append(scope, "bold")
@@ -215,7 +188,7 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
             local detail = width >= 40 and "last read " or ""
             local warning = "Updates paused"
             if view.sample > 0 then
-                warning = warning .. separator .. detail .. sampled .. " ago"
+                warning = warning .. separator .. detail .. age_label(now - view.sample) .. " ago"
             end
             append(warning, "amber")
         else
@@ -236,29 +209,15 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         return result
     end
 
-    local thread_heading = thread_field:format("THREAD")
-    local session_heading = session_field:format("SESSION")
-    local record_heading = "LAST RECORD"
-    -- Reserve the pulse and a gap before the four-cell age.
-    local reserved = 6 + 1 + 4
     if width >= 60 then
-        reserved = reserved + 2 + #thread_heading + #session_heading + #record_heading
-    elseif width >= 32 then
-        reserved = reserved + 2 + 4 -- Task padding and a four-cell thread alias.
+        append(task_indent .. "TASK" .. (" "):rep(wide_task_width - #"TASK")
+            .. session_gap .. "SESSION", "muted")
     end
-    local task_width = math.min(16, width - reserved)
-    if width >= 60 then
-        local headings = "      TASK" .. (" "):rep(task_width - 4 + 2)
-            .. thread_heading .. session_heading .. record_heading
-        append(headings, "muted", "AGE", "muted")
-    end
-    local row_height = width >= 60 and 1 or 2
     local footer_height = width < 32 and 2 or 1
-    local body_height = height - #lines - footer_height
-    local capacity = math.floor(body_height / row_height)
+    local capacity = height - #lines - footer_height
     result.first = math.max(1, math.min(first, #rows - capacity + 1))
     local last = math.min(#rows, result.first + capacity - 1)
-    local extra = body_height - (last - result.first + 1) * row_height
+    local extra = capacity - (last - result.first + 1)
     for index = result.first, last do
         local row = rows[index]
         if extra > 0 and healthy and index > result.first
@@ -266,7 +225,8 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
             append(width >= 60 and "Quiet / still open" or "Quiet", "muted")
             extra = extra - 1
         end
-        local moving = row_lines(lines, row, width, task_width, healthy, motion, ascii, tick, now)
+        local spans, moving = task_row(row, width, healthy, motion, ascii, tick, now, view.sample)
+        lines[#lines + 1] = spans
         result.moving = result.moving or moving
     end
     for _ = 1, extra do
@@ -340,10 +300,8 @@ function panel.picker(view, picker, width, height, ascii, now)
         previous = group
         local marker = index == selected and "> " or "  "
         local alias = choice.alias and ("%-4s "):format(choice.alias) or ""
-        local right = outcome_text(choice, now)
-        if choice.outcome == "open" then
-            right = ("%d open %s"):format(choice.count, age_label(choice.at > 0 and now - choice.at or nil))
-        elseif choice.kind == "all" then
+        local right = outcomes[choice.outcome]
+        if choice.outcome == "open" or choice.kind == "all" then
             right = ("%d open"):format(choice.count)
         end
         append(marker .. alias .. panel.task_label(choice.name),

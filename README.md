@@ -1,8 +1,8 @@
 # Rex Minions
 
 Minions shows recorded Codex activity from all sessions in one configured
-Codex home in a native Rex block. Each row shows an open thread, its session,
-the latest recorded item and its age. Each pane can focus on one session.
+Codex home in a native Rex block. Each row shows a task, an icon for its
+latest recorded activity and a session alias. Each pane can focus on one session.
 
 ## Compatibility
 
@@ -86,11 +86,11 @@ block=$(rx block new -s "$session" -b "$anchor" local.minions.activity "$options
 rx block inspect -s "$session" "$block"
 ```
 
-Use **Up** and **Down** to scroll by thread and **m** to toggle motion.
-The panel saves the motion choice across plugin reloads. To start with a
-steady indicator, add `"motion": False` to the Python options dictionary.
-Add `"ascii": True` for fonts that lack the panel glyphs. The panel needs
-at least 24 columns and six rows.
+Use **Up** and **Down** to scroll by task and **m** to toggle the activity
+pulse. The panel saves the motion choice across plugin reloads. To start
+with the pulse off, add `"motion": False` to the Python options dictionary.
+Add `"ascii": True` if your terminal font lacks the glyphs or displays
+them wider than one cell. The panel needs at least 24 columns and six rows.
 
 ## Pick a session
 
@@ -103,8 +103,7 @@ restore **All sessions**. **Unassigned** groups open rows whose session
 membership could not be confirmed.
 
 The picker shows open sessions, then up to 20 sessions recently observed
-ending within 24 hours. A finished selection displays its recorded outcome
-and age. If the session falls out of the index, the pane keeps the filter
+ending within 24 hours. A finished selection displays its recorded outcome. If the session falls out of the index, the pane keeps the filter
 and displays **Session unavailable**. Each pane saves its selection across
 plugin reloads and resets it when the configured path or confirmed feed
 identity changes.
@@ -115,8 +114,22 @@ The task column shows the final segment of the delegation name, with its
 initial letter capitalized and underscores and hyphens displayed as spaces.
 Rows fall back to their role,
 then to **Main** for confirmed roots or **Agent** for other threads.
-Narrow panes shorten task labels. Below 32 columns, the thread and session
-aliases share the second line with the last recorded action.
+Each task and its session alias share a line. A `?` after the alias marks
+uncertain membership. Narrow panes shorten the task label to fit the alias.
+
+| Latest activity | Icon | ASCII |
+| --- | --- | --- |
+| Command | ❯ | `>` |
+| Tool | ⚙ | `*` |
+| File change | ✎ | `/` |
+| Message | ✉ | `@` |
+| Turn start | ▶ | `+` |
+| Other | ◇ | `?` |
+
+The icon is mint through 15 seconds since the event, amber from 16 through
+60 seconds, and muted after that or when the time is unknown or the feed
+is unhealthy. A separate pulse beside the icon moves on recent rows when
+motion is on.
 
 Recent rows have an open turn with a turn start or item completion recorded
 within 60 seconds. Quiet rows are older open turns. Short turns can pass
