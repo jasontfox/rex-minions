@@ -26,6 +26,20 @@ function panel.task_label(name)
     return (name:gsub("[-_]", " "):gsub("[A-Za-z]", string.upper, 1))
 end
 
+local function compact_task(name, width, ascii)
+    if #name <= width then
+        return name
+    end
+    local prefix = name:sub(1, width - 1)
+    if name:sub(width, width) ~= " " then
+        local words = prefix:match("^(.*) +[^ ]*$")
+        if words and #words >= math.floor(width / 2) then
+            prefix = words
+        end
+    end
+    return (prefix:gsub(" +$", "")) .. (ascii and "~" or "…")
+end
+
 local function line(width)
     local spans = {}
     local function add(text, style)
@@ -85,7 +99,8 @@ local function row_lines(lines, row, width, task_width, healthy, motion, ascii, 
     end
 
     local age_text = age_label(age)
-    local name = panel.task_label(row.name or "Agent"):sub(1, task_width)
+    local name = panel.task_label(row.name or "Agent")
+    local compact = width < 32
     local group = row.group
     if not row.certain and group ~= "?" then
         group = group .. "?"
@@ -95,11 +110,18 @@ local function row_lines(lines, row, width, task_width, healthy, motion, ascii, 
     lines[#lines + 1] = spans
     add(pulse, recent and "mint" or "muted")
     add("  ")
-    local task = name .. (" "):rep(task_width - #name + 2)
+    local task = compact and compact_task(name, task_width, ascii)
+        or name:sub(1, task_width)
+    if not compact then
+        task = task .. (" "):rep(task_width - #task + 2)
+    end
     add(task, healthy and "bold" or "muted")
-    local thread = width >= 60 and thread_field:format(row.short) or row.short
-    add(thread, "muted")
-    local left = pulse .. "  " .. task .. thread
+    local left = pulse .. "  " .. task
+    if not compact then
+        local thread = width >= 60 and thread_field:format(row.short) or row.short
+        add(thread, "muted")
+        left = left .. thread
+    end
     if width >= 60 then
         local group_field = session_field:format(group)
         add(group_field, "muted")
@@ -113,8 +135,13 @@ local function row_lines(lines, row, width, task_width, healthy, motion, ascii, 
         spans, add = line(width)
         lines[#lines + 1] = spans
         local separator = ascii and " / " or " · "
-        local indent = math.min(6, width - cells(group .. separator .. row.item))
-        add((" "):rep(indent) .. group, "muted")
+        if compact then
+            add(row.short .. " ", "muted")
+        else
+            local indent = math.min(6, width - cells(group .. separator .. row.item))
+            add((" "):rep(indent), "muted")
+        end
+        add(group, "muted")
         add(separator, "muted")
         add(row.item, healthy and "plain" or "muted")
     end
@@ -212,12 +239,12 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
     local thread_heading = thread_field:format("THREAD")
     local session_heading = session_field:format("SESSION")
     local record_heading = "LAST RECORD"
-    -- Reserve the pulse, task padding, and a gap before the four-cell age.
-    local reserved = 6 + 2 + 1 + 4
+    -- Reserve the pulse and a gap before the four-cell age.
+    local reserved = 6 + 1 + 4
     if width >= 60 then
-        reserved = reserved + #thread_heading + #session_heading + #record_heading
-    else
-        reserved = reserved + 4 -- Thread aliases occupy at most four cells.
+        reserved = reserved + 2 + #thread_heading + #session_heading + #record_heading
+    elseif width >= 32 then
+        reserved = reserved + 2 + 4 -- Task padding and a four-cell thread alias.
     end
     local task_width = math.min(16, width - reserved)
     if width >= 60 then

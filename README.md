@@ -115,7 +115,8 @@ The task column shows the final segment of the delegation name, with its
 initial letter capitalized and underscores and hyphens displayed as spaces.
 Rows fall back to their role,
 then to **Main** for confirmed roots or **Agent** for other threads.
-Narrow panes show a task prefix alongside the thread alias and age.
+Narrow panes shorten task labels. Below 32 columns, the thread and session
+aliases share the second line with the last recorded action.
 
 Recent rows have an open turn with a turn start or item completion recorded
 within 60 seconds. Quiet rows are older open turns. Short turns can pass
