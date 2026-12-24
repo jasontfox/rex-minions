@@ -3,6 +3,9 @@
 After [design](watcher-supervision.md) review, build in parallel on
 feature/watcher-supervision. Use the API 65 Lab with private homes,
 synthetic databases and disposable servers only. No new dependencies.
+The coordinator owns integration. Freeze the documented 75 and API 65
+wait contract before parallel work. Resolve any disagreement against the
+design and verify both sides before the integrated lifecycle run.
 
 1. Lua builder owns minions.lua and panel.lua plus tests/default_smoke.py.
    Implement all design states, including the unknown result guard, timer
@@ -27,9 +30,14 @@ synthetic databases and disposable servers only. No new dependencies.
    orphans. Verify manual writer survival, no repeated launches through
    healthy and error publications beyond six seconds, takeover after exit,
    missing files and unsafe directory recovery, SQLite loss and recovery
-   without replacement. Use isolated probes or accelerated test-only
-   timers to check the bounded retry sequence and reset, unknown wait
-   result and stale callback suppression. Run against both builders' work.
+   without replacement. For deterministic probes inject a Lua prelude
+   into a disposable plugin copy, shadow rex with a forwarding table,
+   queue rex.after callbacks with requested delays and stub exec.start
+   with fake handles. Drive callbacks via a test-only block method to
+   simulate unknown wait results, wait errors, repeated failures, time
+   advance, reset and stale timer invocation. Assert delays, hint and
+   launch/kill counts. Keep real processes for lifecycle evidence.
+   Run against both builders' work.
 
 Delivery waits for all three tracks. Update theme status and run
 python3 -B -m unittest discover -s tests, sh tests/feed.sh, sh tests/block.sh
