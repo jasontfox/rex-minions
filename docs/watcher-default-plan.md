@@ -15,8 +15,10 @@ servers, synthetic inputs and private homes.
    explicit external with and without path, custom, relative and empty
    paths, healthy manual feed and fixed safe hints for missing and
    invalid prerequisites. Cover absent files, directory targets, non-executable
-   Python, unreadable helper, symlink success and relative or empty overrides
-   for each (no fallback), invalid home and invalid script directory.
+   Python, unreadable helper, symlink success, and relative overrides for
+   both Python and the helper (no fallback). Verify that empty server
+   overrides use the defaults on API 65 and that an empty block path stays
+   invalid. Cover invalid home and invalid script directory.
    Assert omitted path with failed home lookup clears seeded prior feed
    and scope state and shows HOME, while absolute external reads still work.
    Inject lookup or permission failures in disposable Lua copies as needed.

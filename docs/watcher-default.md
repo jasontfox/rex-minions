@@ -33,7 +33,9 @@ rex.fs.script_dir() calls and require absolute results beginning with /.
 If home lookup fails or is invalid, an omitted path has no source, clears
 prior feed state and displays a fixed home configuration hint. Supplied
 absolute paths can still be read externally. Invalid script directory
-disables the default helper only. Reject invalid overrides without fallback.
+disables the default helper only. Rex API 65's `os.getenv` reports empty
+server overrides as unset, so use the defaults in that case. Reject
+nonempty invalid overrides without fallback.
 Use protected rex.fs.stat on final targets, allowing normal symlinks to
 files. Require kind=file for both and executable=true for Python. Verify
 helper readability with a protected binary read-only open and immediate

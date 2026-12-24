@@ -90,14 +90,17 @@ rx block inspect -s "$session" "$block"
 The default mode checks for executable Python and readable `watch.py`.
 Set `MINIONS_PYTHON` or `MINIONS_WATCHER` in the Rex server process
 environment to override `/usr/bin/python3` or the helper beside the plugin.
-Use absolute paths. These settings control the panel's prerequisite checks.
+Use absolute paths. Rex API 65 treats empty overrides as unset and uses
+the defaults. A nonempty invalid override fails its prerequisite check.
+These settings control the panel's prerequisite checks.
 Use the corresponding executable and script in the manual writer command
 if you want it to use those paths. Set `CODEX_HOME` and `CODEX_SQLITE_HOME`
 in the writer's environment when using a custom Codex home or SQLite
 directory.
 
 An explicit path matching the standard feed uses default mode. A different
-absolute `path` selects an external feed, and `"external": true` selects
+absolute `path` selects an external feed. An empty or relative `path` is
+invalid. Use `"external": true` to select
 external mode even for the standard feed. External mode reads the existing
 snapshot and skips the watcher prerequisite checks. For example, open the
 standard feed in external mode or pass a custom absolute path from the
