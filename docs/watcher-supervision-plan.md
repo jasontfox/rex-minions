@@ -36,7 +36,10 @@ design and verify both sides before the integrated lifecycle run.
    with fake handles. Drive callbacks via a test-only block method to
    simulate unknown wait results, wait errors, repeated failures, time
    advance, reset and stale timer invocation. Assert delays, hint and
-   launch/kill counts. Keep real processes for lifecycle evidence.
+   launch/kill counts. Unknown results must prevent retries through time
+   advances until last close and reopen or plugin restart. A wait error
+   must kill and reap the owned child before any replacement. Assert the
+   event order and absence of overlap. Keep real processes for lifecycle evidence.
    Run against both builders' work.
 
 Delivery waits for all three tracks. Update theme status and run
