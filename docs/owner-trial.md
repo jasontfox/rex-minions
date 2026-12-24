@@ -64,7 +64,7 @@ were tested.
 | Execution evidence | An unprompted positive run had a process ID at item start and a separate marker during execution. A command awaiting approval was already inProgress with no process ID. The accepted command had a process ID at completion. Declined and canceled commands never showed a process ID or marker. Live execution evidence for approved work and structured test classification remain unverified. |
 | Patch evidence | One applied and one declined patch per configuration. Both were initially fileChange/inProgress while the file was absent and approval pending. The accepted patch appeared on disk with a completed item. The declined patch remained absent with a declined item. Mid-application evidence remains unverified. |
 | Child membership and event scope | One completed child per configuration. Metadata confirmed exact parent and shared session ID. Every connected client received six child item and turn notifications, three containing raw synthetic canary content. Unrelated clients received zero parent item or turn notifications for that sample. |
-| Child approval | One pending approval with the observer and two without it. Each connected client received one interactive request for the child. Only the parent-side client sent one decline per trial. A follow-up without the observer recorded one resolution notification on each owner connection, a single completed child turn and no execution marker. The resolution notices reflect delivery to both clients from that one submitted decision. No test disconnected the observer during the approval. |
+| Child approval | One pending approval with the observer kept connected and two baseline trials without it. Each connected client received one interactive request for the child. Only the parent-side client sent one decline per trial. A follow-up without the observer recorded one resolution notification on each owner connection, a single completed child turn and no execution marker. The resolution notices reflect delivery to both clients from that one submitted decision. The targeted disconnect repeat is described below. |
 | Owner exit | One pending root approval per configuration. Around one second after the owner disconnected before deciding, the thread still showed active with waitingOnApproval. A freshly initialized client read the thread and received no replayed prompt. No marker appeared. Safe retirement from server metadata alone remains unverified. |
 | Long quiet turns, interruption and separate control | One batch with two shared owners and an independent control. Three process-bearing command starts matched marker writes in about 315 ms from batch start. After 92 seconds with the next model responses held, both shared turns were active with empty wait flags. Both completed with interrupted status after their owners interrupted them. The control completed independently and was absent from the shared server's two loaded IDs. Ninety-second continuous item coverage and multiple simultaneous open items on one thread remain unverified. |
 | Auto review | One escalation produced autoApprovalReview start and completion, a guardian warning and a declined command without a marker. Neither non-owning connection got a review notification or prompt. A substantive automated decision and corresponding wait transition remain unverified. |
@@ -98,9 +98,25 @@ content. This report retains aggregate results only. Method allowlisting
 on outgoing collector requests did not prevent the observer receiving
 raw child payloads and interactive requests.
 
-An opt-in owner-only pipe without a passive connection is feasible for
-the demonstrated root command lifecycle. The driver's own connection
-and private pipe supplied the summaries without any separate subscription.
-The two-client baseline still delivered the child request to both owner
-connections. No test demonstrated a supported single-client child
-workflow or shared-server child ownership filter.
+## Disconnect and single-owner follow-up
+
+Repeat the child approval with three connections. Close the observer
+as soon as it receives the request, before the parent answers. In a
+separate comparison use the same script with two connections and no
+observer. In both samples the parent sent one decline, the other client
+received one request, the child completed and no marker appeared. The
+parent saw its resolution 0.37 ms after submitting its decline with
+the observer disconnected and 0.39 ms with the observer absent. These
+are one timing sample per configuration.
+
+Then connect only one owner to a fresh app server and repeat the child
+approval with no observer or competing client. That driver received the
+child request, sent one decline, observed a resolution and terminal
+child turn, and verified the marker was absent. It reduced the parent
+and child notifications and emitted them in a batch through an anonymous
+pipe. The collector received eight canary-free records for two thread
+IDs and EOF. The follow-up established single-owner command and
+delegation feasibility from the owner's connection. It did not time
+live delivery of child events. Two owners sharing a server still
+received the same child request without an observer, and this trial
+did not verify an ownership filter for that arrangement.
