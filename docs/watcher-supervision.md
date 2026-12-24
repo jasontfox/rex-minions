@@ -20,7 +20,10 @@ block input as arguments, detachment, a terminal or a service manager.
   current scheduled launch or monitor and one owned process. Invalidate
   stale timers with identity checks. Recheck demand before starting.
   Use the global callback for start and wait, leaving panel methods,
-  polling and picker responsive. Protect failure paths and always clear
+  polling and picker responsive. API 65 cannot yield inside pcall. While
+  handle:running() is true, use rex.sleep(0.25) outside pcall in the
+  owning callback, then collect the ready result with protected wait.
+  Disposable tests verified this preserves numeric exit codes. Always clear
   the matching handle on confirmed exit. If wait raises, terminate and
   reap the owned process before replacement. Rex owns callback cleanup
   on plugin exit. Use the existing file lock across processes.
