@@ -92,6 +92,14 @@ def assert_no_elapsed(frame):
     assert not re.search(r"\b[0-9]+[smhd]\b", frame), frame
 
 
+def assert_pair(frame, task, alias):
+    lines = frame.splitlines()
+    matches = [index for index, line in enumerate(lines) if line[4:].rstrip() == task]
+    assert len(matches) == 1, frame
+    index = matches[0]
+    assert lines[index + 1:index + 2] == ["      " + alias], frame
+
+
 def marked(frame):
     return next((line.strip() for line in frame.splitlines() if line.lstrip().startswith(">")), "")
 
@@ -112,8 +120,8 @@ def synthetic(lab):
                 ("other-failed", "Fir", 240, "failed"),
                 ("other-seen", "Alder", 300, "seen")]
     publish(lab, now, sessions, rows=rows)
-    lab.frame(block, "Collect inputs", "Compare outputs", "Review notes",
-              "2 recent", "1 quiet", absent=("lake", "dune", "mist"))
+    all_rows = lab.frame(block, "Collect inputs", "Compare outputs", "Review notes",
+                         "2 recent", "1 quiet", absent=("lake", "dune", "mist"))
     keys(lab, block, "s")
     picker = lab.frame(block, "All sessions", "Search", "Unassigned", "Last seen",
                        "Completed", "Interrupted", "Failed")
@@ -122,6 +130,9 @@ def synthetic(lab):
     assert_no_elapsed(picker)
     aliases = [line.split()[0] for line in task_lines]
     assert len(set(aliases)) == 2 and all(len(alias) == 4 for alias in aliases), picker
+    assert_pair(all_rows, "Collect inputs", "same")
+    assert_pair(all_rows, "Compare outputs", "0000")
+    assert_pair(all_rows, "Review notes", "same?")
     assert "All sessions" in marked(picker) and marked(picker).endswith("3 open"), picker
     for label, outcome in (("Verify release", "Completed"), ("Spruce", "Interrupted"),
                            ("Fir", "Failed"), ("Alder", "Last seen")):
@@ -142,8 +153,7 @@ def synthetic(lab):
     keys(lab, block, "Enter")
     selected = lab.frame(block, f"{aliases[1]} Review manifest", "Compare outputs",
                          "0 recent", "1 quiet", absent=("Collect inputs", "Review notes"))
-    assert any("Compare outputs" in line and line.rstrip().endswith(aliases[1])
-               for line in selected.splitlines()), selected
+    assert_pair(selected, "Compare outputs", aliases[1])
     keys(lab, block, "s")
     picker = lab.frame(block, "Search", "Unassigned")
     assert aliases[1] in marked(picker), picker
@@ -172,8 +182,9 @@ def synthetic(lab):
     keys(lab, block, "s")
     lab.frame(block, "Search", "Unassigned", "Verify release")
     keys(lab, block, "u", "n", "a", "Enter")
-    lab.frame(block, "? Unassigned", "Review notes", "1 recent", "0 quiet",
-              absent=("Collect inputs", "Compare outputs"))
+    unassigned = lab.frame(block, "? Unassigned", "Review notes", "1 recent", "0 quiet",
+                           absent=("Collect inputs", "Compare outputs"))
+    assert_pair(unassigned, "Review notes", "?")
     keys(lab, block, "a", "s", "a", "l", "p", "Enter")
     lab.frame(block, f"{aliases[0]} Review manifest", "Collect inputs", "1 recent",
               absent=("Review notes", "Compare outputs"))
@@ -187,8 +198,16 @@ def synthetic(lab):
     for width, height in ((23, 6), (24, 5)):
         lab.resize(block, width, height)
         lab.frame(block, "Resize")
-    lab.resize(block, 80, 24)
+    lab.resize(block, 24, 6)
     keys(lab, block, "Escape")
+    selected = lab.frame(block, f"{aliases[0]} Review manifest", "1 recent", "0 quiet",
+                         "Collect inputs", "s sessions",
+                         absent=("Search", "Review notes", "Compare outputs"))
+    lines = selected.rstrip().splitlines()
+    assert len(lines) == 6 and all(len(line) <= 24 for line in lines), selected
+    assert lines[2][4:].rstrip() == "Collect inputs", selected
+    assert_pair(selected, "Collect inputs", aliases[0])
+    lab.resize(block, 80, 24)
 
     # Empty scope must coexist with freshness warnings, including after
     # a failed read. Optional token omission preserves the selection.
@@ -197,7 +216,9 @@ def synthetic(lab):
     lab.frame(block, "Session unavailable · a all", absent=("Compare outputs", "All sessions"))
     lab.frame(block, "Session unavailable · a all", "Updates paused", absent=("Compare outputs",))
     publish(lab, int(time.time()), None, rows=[row("lake-row", A, int(time.time()))], token=None)
-    lab.frame(block, "Collect inputs", absent=("Updates paused", "All sessions"))
+    recovered = lab.frame(block, "Collect inputs",
+                          absent=("Updates paused", "All sessions", "Session unavailable · a all"))
+    assert_pair(recovered, "Collect inputs", aliases[0])
     keys(lab, block, "s")
     lab.frame(block, "Recent unavailable", "Search")
     keys(lab, block, "Escape")
@@ -292,9 +313,12 @@ def integration(lab):
         keys(lab, block, "s", *query)
         lab.frame(block, "1/1", name)
         keys(lab, block, "Enter")
-    lab.frame(first, "same Publish release", "Sign build", "1 recent", "0 quiet",
-              absent=("Verify bundle", "Agent", "PRIVATE"))
-    lab.frame(second, "beta Verify bundle", "1 recent", "0 quiet", absent=("Sign build", "Agent"))
+    alpha = lab.frame(first, "same Publish release", "Sign build", "1 recent", "0 quiet",
+                      absent=("Verify bundle", "Agent", "PRIVATE"))
+    beta = lab.frame(second, "beta Verify bundle", "1 recent", "0 quiet",
+                     absent=("Sign build", "Agent"))
+    assert_pair(alpha, "Sign build", "same")
+    assert_pair(beta, "Verify bundle", "beta")
     snapshot = json.loads(lab.feed.read_text())
     assert [item["id"] for item in snapshot["sessions"] if item["outcome"] != "open"] == [
         f"recent-{i:02d}" for i in range(20)], snapshot["sessions"]
@@ -337,7 +361,8 @@ def integration(lab):
     keys(lab, old_feed, "s", "Down")
     lab.frame(old_feed, "Recent unavailable", "LegacyLeaf")
     keys(lab, old_feed, "Enter")
-    lab.frame(old_feed, "same LegacyLeaf", "1 recent", absent=("All sessions", "link"))
+    selected = lab.frame(old_feed, "same LegacyLeaf", "1 recent", absent=("All sessions", "link"))
+    assert_pair(selected, "LegacyLeaf", "same")
     assert watcher.poll() is None
     print("PASS: shared SQLite watcher, nested ancestry, isolated scopes, reload and v0.3.0 interoperability")
 
