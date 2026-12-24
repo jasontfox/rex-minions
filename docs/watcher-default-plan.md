@@ -17,6 +17,8 @@ servers, synthetic inputs and private homes.
    invalid prerequisites. Cover absent files, directory targets, non-executable
    Python, unreadable helper, symlink success and relative or empty overrides
    for each (no fallback), invalid home and invalid script directory.
+   Assert omitted path with failed home lookup clears seeded prior feed
+   and scope state and shows HOME, while absolute external reads still work.
    Inject lookup or permission failures in disposable Lua copies as needed.
    A marker executable must stay unused across config check, load and
    panel openings. Also supply marker executables as custom and exact
