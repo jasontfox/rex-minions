@@ -21,7 +21,8 @@ PRIVATE = "synthetic-private-payload"
 STATE_SCHEMA = """
 CREATE TABLE threads (
     id TEXT PRIMARY KEY, rollout_path TEXT, agent_role TEXT, archived INTEGER,
-    parent_thread_id TEXT, source TEXT, agent_nickname TEXT, cwd TEXT, title TEXT
+    parent_thread_id TEXT, source TEXT, agent_nickname TEXT, cwd TEXT, title TEXT,
+    agent_path TEXT
 );
 CREATE TABLE thread_spawn_edges (
     parent_thread_id TEXT, child_thread_id TEXT PRIMARY KEY
@@ -73,7 +74,7 @@ class WatchTests(unittest.TestCase):
         return conn
 
     def thread(self, thread, *, parent=None, session=None, archived=False,
-               path=None, nickname=None, role=None, source="cli"):
+               path=None, nickname=None, role=None, source="cli", agent_path=None):
         if path is None:
             path = (self.archive if archived else self.sessions) / (thread + ".jsonl")
         if session is not None:
@@ -82,8 +83,8 @@ class WatchTests(unittest.TestCase):
                 "payload": {"id": thread, "session_id": session, "cwd": PRIVATE},
             }) + "\n" + PRIVATE + "\n", encoding="utf-8")
         self.state.execute(
-            "INSERT INTO threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (thread, str(path), role, archived, parent, source, nickname, PRIVATE, PRIVATE),
+            "INSERT INTO threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (thread, str(path), role, archived, parent, source, nickname, PRIVATE, PRIVATE, agent_path),
         )
         if parent is not None:
             self.state.execute("INSERT INTO thread_spawn_edges VALUES (?, ?)", (parent, thread))
@@ -149,6 +150,9 @@ class WatchTests(unittest.TestCase):
     def assert_private(self, contents):
         self.assertNotIn(PRIVATE, contents)
         self.assertNotIn(str(self.base), contents)
+        self.assertNotIn("LegacyNick", contents)
+        self.assertNotIn("private-hierarchy", contents)
+        self.assertNotIn("/root/", contents)
 
     def read(self):
         raw = self.snapshot.read_text(encoding="utf-8")
@@ -219,7 +223,7 @@ class WatchTests(unittest.TestCase):
         root_a, root_b = "aabbcc00-root-a", "aabbcc00-root-b"
         self.thread(root_a, session="same-prefix-session-a")
         self.thread(root_b, session="same-prefix-session-b", archived=True)
-        self.thread("child", parent=root_a, nickname="Scout")
+        self.thread("child", parent=root_a, nickname="LegacyNick", agent_path="/root/scout")
         self.thread("nested", parent="child", role="Tester")
         self.thread("missing-header")
         self.thread("missing-parent", parent="absent")
@@ -261,7 +265,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual((rows["child"]["session"], rows["child"]["certain"],
                           rows["child"]["turn"], rows["child"]["name"],
                           rows["child"]["item"], rows["child"]["at"]),
-                         ("same-prefix-session-a", True, "new", "Scout",
+                         ("same-prefix-session-a", True, "new", "scout",
                           "Message", self.timestamp + 2))
         self.assertEqual((rows["nested"]["session"], rows["nested"]["certain"],
                           rows["nested"]["name"]), ("same-prefix-session-a", True, "Tester"))
@@ -304,6 +308,86 @@ class WatchTests(unittest.TestCase):
         for thread, row in rows.items():
             self.assertFalse(row["certain"], thread)
             self.assertIn(row["session"], ("", thread))
+
+    def test_task_paths_use_final_segment_and_keep_duplicate_thread_ids(self):
+        task = "Build_task-1234567890"
+        self.thread("root", session="session", nickname="LegacyNick", role="Reviewer",
+                    agent_path="/root/private-hierarchy/Theme_task")
+        for thread in ("child-a", "child-b"):
+            self.thread(thread, parent="root", role="Reviewer",
+                        agent_path=f"/root/private-hierarchy/{task}")
+            self.turn(thread, "open")
+        self.thread("uncertain", agent_path="/root/private-hierarchy/Uncertain")
+        self.turn("uncertain", "open")
+        self.thread("separator-prefix", parent="root", agent_path="/root/" + "_" * 17 + "task")
+        self.turn("separator-prefix", "open")
+        self.once()
+        snapshot = self.read()
+        rows = self.rows(snapshot)
+        self.assertEqual(set(rows), {"child-a", "child-b", "uncertain", "separator-prefix"})
+        self.assertEqual([rows[thread]["name"] for thread in ("child-a", "child-b")],
+                         ["Build_task-12345"] * 2)
+        self.assertFalse(rows["uncertain"]["certain"])
+        self.assertEqual(rows["uncertain"]["name"], "Uncertain")
+        self.assertEqual(rows["separator-prefix"]["name"], "task")
+        self.assertEqual(snapshot["sessions"], [
+            {"id": "session", "name": "Theme_task", "at": self.timestamp, "outcome": "open"},
+        ])
+
+    def test_generic_and_invalid_task_paths_fall_back_for_rows_and_sessions(self):
+        paths = [
+            None, "", "/root", "root/task", "/Root/task", "/private-hierarchy/task",
+            "/root/private-hierarchy//task", "/root/task/", "/root/../task",
+            "/root/café/task", "/root/task space", "/root/task\n",
+            "/root/" + "x" * 129 + "/task", "/root/" + "x" * 129,
+            "/root/aGeNt", "/root/WoRkEr", "/root/DeFaUlT", "/root/sUbAgEnT",
+            "/root/UnKnOwN", "/root/_--_",
+        ]
+        expected_rows = {}
+        expected_sessions = {}
+        for index, agent_path in enumerate(paths):
+            for variant, role, root_label, child_label in (
+                ("role", "Reviewer", "Reviewer", "Reviewer"),
+                ("absent", None, "Main", "Agent"),
+                ("invalid", "/private-hierarchy", "Main", "Agent"),
+                ("separators", "_--_", "Main", "Agent"),
+            ):
+                root = f"root-{index}-{variant}"
+                session = f"session-{index}-{variant}"
+                child = f"child-{index}-{variant}"
+                self.thread(root, session=session, agent_path=agent_path, role=role,
+                            nickname="LegacyNick")
+                self.thread(child, parent=root, agent_path=agent_path, role=role,
+                            nickname="LegacyNick")
+                self.turn(root, "open")
+                self.turn(child, "open")
+                expected_rows.update({root: root_label, child: child_label})
+                expected_sessions[session] = root_label
+        self.thread("uncertain", nickname="LegacyNick")
+        self.turn("uncertain", "open")
+        expected_rows["uncertain"] = "Agent"
+        self.once()
+        snapshot = self.read()
+        self.assertEqual({row["thread"]: row["name"] for row in snapshot["rows"]},
+                         expected_rows)
+        self.assertEqual({entry["id"]: entry["name"] for entry in snapshot["sessions"]},
+                         expected_sessions)
+
+    def test_task_labels_support_absent_columns(self):
+        self.thread("root", session="session", role="Reviewer", agent_path="/root/Root_task",
+                    nickname="LegacyNick")
+        self.thread("child", parent="root", nickname="LegacyNick")
+        self.turn("root", "open")
+        self.turn("child", "open")
+        for column, root_label in (("agent_nickname", "Root_task"),
+                                   ("agent_path", "Reviewer"), ("agent_role", "Main")):
+            with self.subTest(column=column):
+                self.state.execute(f"ALTER TABLE threads DROP COLUMN {column}")
+                self.once()
+                snapshot = self.read()
+                self.assertEqual({row["thread"]: row["name"] for row in snapshot["rows"]},
+                                 {"root": root_label, "child": "Agent"})
+                self.assertEqual([entry["name"] for entry in snapshot["sessions"]], [root_label])
 
     def test_private_output_and_unsafe_directories(self):
         before = [path.read_bytes() for path in (self.state_path, self.history_path)]
@@ -415,7 +499,8 @@ class WatchTests(unittest.TestCase):
         for thread in ("archive", "archive-child", "archived-child", "unknown"):
             self.turn(thread, "old", status="completed", completed=self.timestamp)
 
-        self.thread("aux-root", session="session-01", nickname="/private-path", role="Auditor")
+        self.thread("aux-root", session="session-01", nickname="LegacyNick", role="Auditor",
+                    agent_path="/root/private-hierarchy/Root_audit")
         self.thread("child", parent="aux-root", nickname="Child")
         self.thread("grandchild", parent="child", nickname="Grandchild")
         self.turn("grandchild", "done", status="failed", completed=self.timestamp - 2)
@@ -435,7 +520,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(sessions[:4], [
             {"id": "session-03", "name": "Main", "at": self.timestamp, "outcome": "seen"},
             {"id": "session-02", "name": "Main", "at": self.timestamp - 1, "outcome": "failed"},
-            {"id": "session-01", "name": "Auditor", "at": self.timestamp - 2,
+            {"id": "session-01", "name": "Root_audit", "at": self.timestamp - 2,
              "outcome": "interrupted"},
             {"id": "session-04", "name": "Main", "at": self.timestamp - 3, "outcome": "seen"},
         ])

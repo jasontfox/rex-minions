@@ -17,6 +17,8 @@ LIMIT = 1 << 20
 MAX_INTEGER = (1 << 53) - 1
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,128}")
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,16}")
+DELEGATION_PATH = re.compile(r"/root(?:/[A-Za-z0-9_-]{1,128})+")
+GENERIC_TASKS = {"agent", "worker", "default", "subagent", "unknown"}
 RECENT_SECONDS = 86400
 RECENT_COUNT = 20
 ITEMS = {
@@ -31,7 +33,7 @@ ITEMS = {
 }
 
 STATE_COLUMNS = {
-    "threads": {"id", "rollout_path", "agent_nickname", "agent_role", "source"},
+    "threads": {"id", "rollout_path", "source"},
     "thread_spawn_edges": {"child_thread_id", "parent_thread_id"},
 }
 HISTORY_COLUMNS = {
@@ -180,8 +182,13 @@ def ancestry(thread, threads, parents, home, cache):
     return "", False, None
 
 
-def label(nickname, role, fallback):
-    return next((value for value in (nickname, role) if valid(LABEL, value)), fallback)
+def label(agent_path, role, fallback):
+    if valid(DELEGATION_PATH, agent_path):
+        task = agent_path.rsplit("/", 1)[-1]
+        if task.lower() not in GENERIC_TASKS and task.strip("_-"):
+            prefix = task[:16]
+            return prefix if prefix.strip("_-") else task.lstrip("_-")[:16]
+    return role if valid(LABEL, role) and role.strip("_-") else fallback
 
 
 def session_entries(groups, threads):
@@ -220,12 +227,15 @@ def snapshot(state, history, home, cache, sample):
     recent_supported = ("archived" in state_columns["threads"]
                         and "completed_at" in history_columns["thread_turns"])
     archive_column = "archived != 0" if recent_supported else "0"
+    agent_path_column = "agent_path" if "agent_path" in state_columns["threads"] else "NULL"
+    role_column = "agent_role" if "agent_role" in state_columns["threads"] else "NULL"
     threads = {}
     archived = set()
-    for thread, path, nickname, role, source, is_archived in read_rows(
-        state, f"SELECT id, rollout_path, agent_nickname, agent_role, source, {archive_column} FROM threads"
+    for thread, path, agent_path, role, source, is_archived in read_rows(
+        state, f"SELECT id, rollout_path, {agent_path_column}, {role_column}, source, "
+               f"{archive_column} FROM threads"
     ):
-        threads[thread] = path, nickname, role, source
+        threads[thread] = path, agent_path, role, source
         if is_archived:
             archived.add(thread)
     parents = {}
@@ -243,8 +253,8 @@ def snapshot(state, history, home, cache, sample):
             raise FeedError
         seen.add(thread)
         session, certain, root = ancestry(thread, threads, parents, home, cache)
-        _, nickname, role, _ = threads.get(thread, (None, None, None, None))
-        name = label(nickname, role, "Main" if thread == root else "Agent")
+        _, agent_path, role, _ = threads.get(thread, (None, None, None, None))
+        name = label(agent_path, role, "Main" if thread == root else "Agent")
         at = seconds(completed, 1000) or seconds(start)
         rows.append({
             "thread": thread,
