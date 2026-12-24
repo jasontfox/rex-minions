@@ -44,3 +44,17 @@ downloaded GitHub source archive verified against the tag before executing
 it. Obtain rollback source at v0.5.2 and compare it with the Git tree at
 bc7667d52f72c362627624aa434ff1bf0c6d2744. Require green PR and tagged
 Docker runs before publishing. Keep production rollout separate.
+
+Record the same container ID and changed StartedAt across docker restart
+with a 30 second grace period. Check Docker events for a clean die (exit
+zero) before the next start and no forced kill. Use explicit SIGTERM as
+the stop signal. This terminates the old PID namespace before replacement.
+Record distinct writer identities using PID plus start time across restart.
+
+For rollback download https://github.com/jasontfox/rex-minions/archive/refs/tags/v0.5.2.tar.gz
+and compare every extracted file and executable mode with git archive of
+the pinned commit above before installing those extracted files. Apply
+the same verification to the candidate tag against its peeled commit.
+Gate both PR and tag runs on the Python unit, feed, native block, picker,
+default and lifecycle suites on Linux with the same Rex binary, alongside
+the Docker test. Use a full checkout for the picker's v0.3.0 fixture.
