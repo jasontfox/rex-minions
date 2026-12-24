@@ -14,9 +14,14 @@ servers, synthetic inputs and private homes.
    Run block new without an options argument. Cover exact default,
    explicit external with and without path, custom, relative and empty
    paths, healthy manual feed and fixed safe hints for missing and
-   invalid prerequisites. Probe invalid home via disposable Lua copy.
+   invalid prerequisites. Cover absent files, directory targets, non-executable
+   Python, unreadable helper, symlink success and relative or empty overrides
+   for each (no fallback), invalid home and invalid script directory.
+   Inject lookup or permission failures in disposable Lua copies as needed.
    A marker executable must stay unused across config check, load and
-   panel openings. Confirm no private paths leak into panel errors.
+   panel openings. Also supply marker executables as custom and exact
+   default input files in external mode and check contents and timestamps
+   remain unchanged with no marker execution or output files. Confirm no private paths leak into panel errors.
    Run standalone with python3 -B after track 1 lands.
 3. Documentation builder owns README.md and example/init.lua. Verify
    install paths against Rex and document co-installation, server
