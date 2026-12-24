@@ -166,3 +166,28 @@ field list, limitations, migration and rollback. Require the demonstrated
 operation to appear within two healthy one-second feed cycles after the
 collector receives it. Verify two panes share one collector. If a trial
 cannot be run, mark its claim unverified and do not advertise it.
+
+## Isolated trial design for v0.4.0
+
+Keep the [picker identity contract](session-picker.md) unchanged.
+The decision concerns what a user can observe with the installed
+Codex 0.180.0 clients. Test the bundled proxy against an explicit
+private Unix socket. If framing differs, use a local standard-library
+WebSocket client. Start two independent owner connections and a passive
+observer, plus a separate control server and home. Compare with a run
+without the observer. Use fresh temporary HOME and CODEX_HOME, no inherited
+credentials, local scripted model responses and harmless synthetic tasks.
+Keep model traffic on loopback. The real Codex binary must execute the
+turns. Test clients may start and respond to their own tasks only.
+
+Separate three kinds of evidence. A loaded thread establishes inventory.
+A passive read can establish status only for the returned observation.
+An owner notification establishes detail only for that client. An event
+seen by a custom test owner does not prove that an existing TUI exports
+it. Require a supported participating client path that can safely emit
+the reviewed fields to the collector, plus the trial matrix above, before
+authorizing implementation. No changes to installed clients. If a path
+fails, retain SQLite and document exactly what is missing. Preserve
+redacted aggregate measurements and reproducible trial instructions.
+Never publish payloads or local identifiers. Stop all trial processes
+and remove temporary homes even on failure.
