@@ -7,7 +7,8 @@ local function check()
         view.rows[i] = {
             thread = alias .. "-fixture", short = i == 3 and "3b" or alias,
             group = i == 3 and "?" or "9bc2",
-            certain = i ~= 4, name = "build_ios-signed", item = "Command",
+            certain = i ~= 4, name = "build_ios-signed",
+            item = i == 4 and "File change" or "Command",
             phase = i - 1, age = i == 4 and 100 * 86400 or i, active = i < 4,
         }
     end
@@ -87,13 +88,16 @@ local function check()
     local narrow, lines = layout(24, 6, 2, true, false, 0)
     assert(narrow.first == 2 and narrow.moving, "one-row scrolling")
     assert(lines[1]:find("All sessions", 1, true) and lines[2]:find("3 recent")
-        and lines[3]:find("Build i", 1, true) and lines[3]:find("1e03", 1, true)
-        and lines[4]:find("Command", 1, true)
+        and lines[3]:find("Build ios…", 1, true) and lines[3]:find("2s", 1, true)
+        and lines[4]:find("1e03 9bc2 · Command", 1, true)
         and lines[5]:find("2/4", 1, true) and lines[6]:find("m motion on", 1, true),
         "minimum dimensions and row structure")
+    local _, ascii_lines = layout(24, 6, 2, true, true, 0)
+    assert(ascii_lines[3]:find("Build ios~", 1, true)
+        and ascii_lines[4]:find("1e03 9bc2 / Command", 1, true), "ASCII compact row")
     local bottom, _, tail = layout(24, 6, 999, true, false, 0)
-    assert(bottom.first == 4 and not bottom.moving and tail:find("f091", 1, true),
-        "scroll clamps to final quiet row")
+    assert(bottom.first == 4 and not bottom.moving and tail:find("99d+", 1, true)
+        and tail:find("f091 9bc2? · File change", 1, true), "scroll clamps to final quiet row")
 
     for _, size in ipairs({{23, 6}, {24, 5}}) do
         local small, _, hint = layout(size[1], size[2], 1, true, false, 0)

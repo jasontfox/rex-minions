@@ -256,8 +256,9 @@ def run(lab):
         if width == 32:
             assert "Build ios signe" in screen and "Build ios signed" not in screen, screen
         if width == 24 and height == 6:
-            assert len(lines) == 6 and "Build i" in lines[2] and "a111" in lines[2], screen
-            assert "s111" in lines[3] and "Command" in lines[3], screen
+            assert len(lines) == 6 and "Build ios…" in lines[2], screen
+            assert re.search(r"\d+s$", lines[2]), screen
+            assert "a111 s111 · Command" in lines[3], screen
         if (width, height) in ((80, 24), (24, 6)):
             captures.append(f"## {width}×{height}\n\n```text\n{screen.rstrip()}\n```\n")
         lab.rx("block", "close", "-s", lab.session, cut)
