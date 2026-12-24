@@ -13,6 +13,7 @@ local stars = { ".", ":", "*", ":" }
 local task_indent = "    "
 local session_gap = "  "
 local wide_task_width = 16
+local session_width = 5 -- Four alias cells plus the uncertainty marker.
 
 -- Panel text uses ASCII and single-cell glyphs, so each UTF-8 character is one cell.
 local function cells(text)
@@ -112,7 +113,7 @@ local function task_row(row, width, healthy, motion, ascii, tick, now, sample)
     end
 
     local task_width = math.min(wide_task_width,
-        width - #task_indent - #session_gap - cells(group))
+        width - #task_indent - #session_gap - session_width)
     local task = compact_task(panel.task_label(row.name or "Agent"), task_width, ascii)
     local spans, add = line(width)
     add(icon, color)
@@ -120,9 +121,7 @@ local function task_row(row, width, healthy, motion, ascii, tick, now, sample)
     add(pulse, "muted")
     add(" ")
     add(task, healthy and "bold" or "muted")
-    if width >= 32 then
-        add((" "):rep(task_width - cells(task)))
-    end
+    add((" "):rep(task_width - cells(task)))
     add(session_gap)
     add(group, "muted")
     return spans, moving

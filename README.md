@@ -103,10 +103,10 @@ restore **All sessions**. **Unassigned** groups open rows whose session
 membership could not be confirmed.
 
 The picker shows open sessions, then up to 20 sessions recently observed
-ending within 24 hours. A finished selection displays its recorded outcome. If the session falls out of the index, the pane keeps the filter
-and displays **Session unavailable**. Each pane saves its selection across
-plugin reloads and resets it when the configured path or confirmed feed
-identity changes.
+ending within 24 hours. A finished selection displays its recorded outcome.
+If the session falls out of the index, the pane keeps the filter and displays
+**Session unavailable**. Each pane saves its selection across plugin reloads
+and resets it when the configured path or confirmed feed identity changes.
 
 ## Read the activity
 
