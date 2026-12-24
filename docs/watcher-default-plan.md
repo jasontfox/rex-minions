@@ -1,7 +1,7 @@
 # Packaging work for v0.6.0
 
 After approval of [the design](watcher-default.md), run three tracks in
-parallel on feature/watcher-default. All tests use isolated Rex API 65
+parallel on feature/watcher-default. All Rex tests use isolated API 65
 servers, synthetic inputs and private homes.
 
 1. Lua builder owns minions.lua and panel.lua. Add optional path and
