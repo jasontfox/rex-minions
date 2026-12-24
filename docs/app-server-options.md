@@ -1,11 +1,26 @@
 # What is each agent doing?
 
-**Research for [increment 2](../NEXT-THEME.md).** Recommendation pending
-an isolated interoperability trial. Keep SQLite as the baseline. Offer
-one local Codex app server per user and trust boundary for participating
-clients. Collect status through a private connection. Use verified owner
-events for active operations. Do not route all existing sessions through
-a new process just to power the panel.
+**Research for [increment 2](../NEXT-THEME.md).** The original proposal
+kept SQLite as the baseline and considered one local Codex app server
+per user or shared trust boundary for participating clients, status
+collection through a private connection, and verified owner events for
+active operations. See the [trial decision](#decision-after-the-01800-trials)
+for the outcome after isolated interoperability testing.
+
+## Deployment boundary
+
+Design for a single user or a single trusted group of clients on one
+host. Everyone using that server may already see activity from the other
+clients. No per-user authorization layer or session isolation is required
+inside this boundary. For separate trust boundaries, use separate homes,
+sockets and feed directories. The session picker remains a view filter.
+
+Evaluate routing independently of data visibility. Receiving a copy of a
+notification inside this boundary is acceptable. A server request that
+expects an answer has different consequences. Minions must never answer,
+consume, delay or duplicate an approval or user question. Distinguish a
+request observed on the wire from a prompt actually rendered by a client.
+Keep raw content out of the feed, diagnostics and captures.
 
 ## What the user would see
 
@@ -166,3 +181,114 @@ field list, limitations, migration and rollback. Require the demonstrated
 operation to appear within two healthy one-second feed cycles after the
 collector receives it. Verify two panes share one collector. If a trial
 cannot be run, mark its claim unverified and do not advertise it.
+
+## Isolated trial design for v0.4.0
+
+Keep the [picker identity contract](session-picker.md) unchanged.
+The decision concerns what a user can observe with the installed
+Codex 0.180.0 clients. Test the bundled proxy against an explicit
+private Unix socket. If framing differs, use a local Python socket and struct implementation of a masked RFC 6455
+WebSocket client. Start two independent owner connections and a passive
+observer, plus a separate control server and home. Compare with a run
+without the observer. Use fresh temporary HOME and CODEX_HOME, no inherited
+credentials, local scripted model responses and harmless synthetic tasks.
+Keep model traffic on loopback. The real Codex binary must execute the
+turns. Test clients may start and respond to their own tasks only.
+
+Separate three kinds of evidence. A loaded thread establishes inventory.
+A passive read can establish status only for the returned observation.
+An owner notification establishes detail only for that client. An event
+seen by a custom test owner does not prove that an existing TUI exports
+it. Require a supported participating client path that can safely emit
+the reviewed fields to the collector, plus the trial matrix above, before
+authorizing implementation. No changes to installed clients. If a path
+fails, retain SQLite and document exactly what is missing. Preserve
+redacted aggregate measurements and reproducible trial instructions.
+Never publish payloads or local identifiers. Stop all trial processes
+and remove temporary homes even on failure.
+
+The participating client candidate is a new opt-in app-server API client
+that starts its own thread and turn and reduces its incoming notifications
+before emitting a private summary. Test that path directly with an owner
+driver. Separately test the bundled TUI or supported hooks for equivalent
+coverage. Record unavailable fields if no supported integration exists.
+Never intercept another client's connection.
+
+| 0.180.0 input | Retain and verify against the scripted task |
+| --- | --- |
+| thread/read thread.id, sessionId, parentThreadId, ephemeral | Match owner IDs and control exclusion, discard ephemeral |
+| thread.status or thread/status/changed status.type and activeFlags | Map active and wait enums only, compare first observed monotonic wait time and flag removal with owner request and resolution |
+| turn/started and turn/completed turn.id, startedAt, status | Compare elapsed seconds with fixture clock, clear all operations on terminal status |
+| item/started and item/completed threadId, turnId, item.id, startedAtMs, completedAtMs | Pair by epoch and IDs, compare duration and open count with overlapping operations |
+| item.type, status, processId, commandActions | Require a running process validated by a fixture marker for execution, never infer a test from raw command text. Omit test labels unless structured actions prove the classification |
+| fileChange status and changes length | Compare with actual mutation timing, retain only count and proposal state unless application is proven |
+| Tool item type and status | Fixed category only, check start and end, discard tool arguments and results |
+| turn/plan/updated plan[].status | Count by enum, compare against scripted transitions, discard text |
+
+Pair denied command and unapplied patch proposals with executed command
+and applied patch cases. Verify the former never emit running or editing
+labels. The positive cases require independent marker and file evidence
+during the operation before permitting any corresponding live label.
+
+In each temporary config.toml use the following provider, substituting
+the port assigned to the fixture's 127.0.0.1 listener. Pass only PATH,
+HOME and CODEX_HOME to Codex. Check the resolved provider and listener
+before turn/start. Abort on mismatch or unexpected authorization headers.
+The fixture serves POST /v1/responses with Responses API SSE events.
+
+```toml
+model_provider = "fixture"
+model = "gpt-5.4"
+[model_providers.fixture]
+name = "Fixture"
+base_url = "http://127.0.0.1:PORT/v1"
+wire_api = "responses"
+requires_openai_auth = false
+```
+
+For owner delivery, the disposable coordinator launches each participating
+driver with its own inherited anonymous pipe to a test collector. Only
+the collector retains the read end and only its paired driver retains the write end. Close all duplicates in the coordinator and unrelated children. Emit one
+bounded JSON line (at most 4096 bytes) per summary, restricted to the
+validated IDs, fixed enums, timestamps and counts above. Use nonblocking
+writes, closing on overflow. Reject malformed records, scope epochs per
+pipe and discard coverage on EOF or timeout. No replies or request IDs
+cross this channel. Verify summary arrival, canary exclusion and disconnect
+independently from the observer. This tests opt-in owner integration only.
+Each driver serves exactly one app-server connection. On disconnect
+retire its pipe and epoch, discard queued summaries, and start a fresh
+driver with a new pipe for the next connection. Test delayed delivery
+from the retired pipe and require it to have no effect.
+
+## Decision after the 0.180.0 trials
+
+Keep SQLite as the shipped source. The activity-detail gate stays open.
+A shared trust boundary is sufficient. No multi-user segmentation is
+needed. The missing capability is a supported stock-client stream that
+identifies a running operation, distinguishes proposals from execution
+and preserves prompt ownership, including delegated turns.
+
+- [Inventory](inventory-trial.md) verified session and parent identity,
+  active status, loss of coverage and recovery. At 50 loaded IDs the
+  measured p95 cycle was 19.45 ms. Root operation events were missing.
+  The private socket was usable through direct WebSocket framing.
+- [Owner API](owner-trial.md) verified root operations in a custom driver.
+  Child requests reached every connection, including the passive reader.
+  This disqualifies that reader under the observation rule above. Closing
+  it immediately still allowed one owner decision. The single-owner pipe
+  delivered reduced child records in a batch. A custom driver cannot
+  export events from an existing TUI. A pending request also outlived
+  its owner without replaying to a new connection.
+- [Stock clients](client-trial.md) showed one child approval in the
+  parent TUI and none in the other TUI without an observer. Protocol
+  broadcast did not imply duplicate prompts in this test. Trusted hooks
+  and terminal state lacked reliable execution and item identity.
+- [Replay](replay-trial.md) verified safe reduction, redaction and
+  retirement on disconnect and timeout with fixtures. Live overlapping
+  operations, plan updates, automated review, application timing and
+  two-pane live delivery within two cycles remain unproven.
+
+Reopen with a supported owner event integration or an observation mode
+that can exclude interactive requests and deliver root item transitions.
+Repeat the uncovered matrix and compare prompt behavior before enabling
+runtime collection. Do not infer execution from a tool proposal.
