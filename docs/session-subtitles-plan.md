@@ -33,3 +33,12 @@ checks, merge and confirm the tree. Tag the verified merge with the next
 patch v0.5.2 if available, publish on GitHub and compare downloaded source
 against the tag. Smoke-test the downloaded native block. Preserve branches
 on failure and resume at the failed step. Do not update the live install.
+
+Fixtures live inline in each assigned test file, with no other shared
+fixture edits. Layout tests must demonstrate a complete open pair at
+24×6, inline and stacked scope/count headers with at most two lines and
+no CODEX, outcomes and unavailable hints only on empty scopes, stale
+last-read time and status, footer and keyboard behavior, and scroll
+identity and clamping on resize or removal. Cover these in deterministic
+and native tests as applicable. The coordinator inspects the colored
+capture and opens it in Leaf before authorizing delivery.
