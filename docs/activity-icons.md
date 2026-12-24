@@ -20,14 +20,16 @@ and scroll anchoring. No change to the feed or live installation.
 | File change | ✎ | / |
 | Message | ✉ | @ |
 | Turn start | ▶ | + |
-| Other or unrecognized | ◇ | ? |
+| Other | ◇ | ? |
 
-Use single-cell text glyphs without emoji selectors. Color only the icon
+Use single-cell text glyphs without emoji selectors on Rex API 65.
+Use the ascii option for terminals with incompatible widths. The watcher
+already maps unknown item types to Other. Keep strict reader validation. Color only the icon
 by seconds since the latest recorded task event, using the current feed's
 row.at or synthetic age. Mint through 15 seconds, amber from 16 through
 60, muted gray thereafter or for invalid, future, stale or missing times.
 Update on normal polls even with motion off. Keep the icon stable during
-animation and use the existing phase and m toggle for a separate one-cell
+animation and use the existing phase and m toggle for a separate muted one-cell
 pulse on recent healthy rows. Reserve its cell when stationary. Keep quiet
 grouping, scrolling, keyboard selection, ASCII fallback and resize hints.
 
