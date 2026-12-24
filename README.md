@@ -238,6 +238,21 @@ python3 -B tests/lifecycle_smoke.py
 
 The smoke tests use disposable Rex servers and synthetic data.
 
+The Docker test exercises managed panel restoration after a SIGTERM restart
+and v0.5.2 rollback on the same private data volume. Use a local Docker
+daemon with Linux amd64 support. Pass absolute paths to the candidate
+source directory, the verified v0.5.2 source directory and the Rex binary
+specified in the [Docker verification design](docs/watcher-docker.md).
+The candidate directory must include the test files.
+
+```sh
+sh tests/docker.sh /absolute/candidate /absolute/v0.5.2 /absolute/bin/rex
+```
+
+Docker needs network access to build the Debian image and install Python.
+The test containers run with networking disabled. The script removes the
+test containers, volume and image when it exits.
+
 - [PANEL.md](PANEL.md) has the layouts, motion sequence and display states.
 - [panel.html](panel.html) is an offline browser study with fictional
   threads and fixed ages. Open it directly to preview both layouts.
