@@ -10,7 +10,11 @@ shape. Serialize file-specific commits, pushes and remote checks.
    Own all test_watch.py adaptations, including nested and invalid paths,
    duplicate and long tasks, worker to Reviewer or Agent, generic names,
    nickname exclusion and absent path, role and nickname columns. Run
-   Python discovery.
+   Python discovery. Assert session metadata uses only the confirmed root
+   final segment for nested paths, then role, then Main. Reject hierarchy
+   and nickname leakage. Cover mixed-case agent, worker, default, subagent,
+   unknown and separator-only slugs. Preserve branches on delivery failure
+   and report the exact failed step.
 2. The panel builder owns the Lua files and README.md. Format labels and
    search without changing full IDs. Allocate column widths from remaining
    space and keep headers aligned. Verify on disposable Rex.
