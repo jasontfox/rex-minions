@@ -152,6 +152,34 @@ If the session falls out of the index, the pane keeps the filter and displays
 **Session unavailable**. Each pane saves its selection across plugin reloads
 and resets it when the resolved source path or confirmed feed identity changes.
 
+### Set the session from a Codex skill
+
+Use `set_session` on the target Minions block. The Rex session ID selects
+where to send the call. The full `CODEX_SESSION_ID` from the coordinating
+Codex process selects what that block shows. Use the `rx` helper above.
+
+```sh
+# Set session and anchor to the target Rex session and anchor block.
+args=$(python3 -c 'import json, os; print(json.dumps({"session_id": os.environ["CODEX_SESSION_ID"]}))') || exit 1
+block=$(rx block list -s "$session" --json | python3 -c '
+import json, sys
+blocks = json.load(sys.stdin)["blocks"]
+print(next((b["block_id"] for b in blocks if b["flavor"] == "local.minions.activity"), ""))
+') || exit 1
+if [ -z "$block" ]; then
+    block=$(rx block new -s "$session" -b "$anchor" local.minions.activity) || exit 1
+fi
+rx block call -s "$session" -b "$block" set_session "$args"
+```
+
+The call closes the picker and applies the same saved filter as a keyboard
+selection. Other blocks keep their own filters. The response includes
+`session_id` and `matched`. A false match means the session is absent from
+the current picker data. The filter stays active and picks up new activity
+automatically, so the skill can call immediately after opening the block.
+IDs match exactly and contain 1–128 ASCII letters, digits, underscores or
+hyphens. Invalid requests leave the selection unchanged.
+
 ## Read the activity
 
 The task label shows the final segment of the delegation name, with its

@@ -108,6 +108,44 @@ def keys(lab, block, *sequence):
     lab.rx("send-key", *lab.target(block), *sequence)
 
 
+def session_method(lab):
+    path = lab.root / "method.json"
+    block = lab.new(path=str(path))
+    lab.resize(block, 80, 24)
+    info = json.loads(lab.rx("block", "inspect", "-s", lab.session, block, "--json"))
+    schema = info["api"]["methods"]["set_session"]["input_schema"]
+    assert schema["required"] == ["session_id"] and schema["properties"]["session_id"]["type"] == "string"
+
+    def select(identifier, matched):
+        result = lab.rx("block", "call", *lab.target(block), "set_session",
+                        json.dumps({"session_id": identifier}))
+        assert json.loads(result) == {"session_id": identifier, "matched": matched}, result
+
+    # An opening skill can select a session before the first sample arrives.
+    select(A, False)
+    now = int(time.time())
+    publish(lab, now, [], path=path, rows=[row("lake-row", A, now), row("dune-row", B, now)])
+    lab.frame(block, "Collect inputs", absent=("Compare outputs", "All sessions"))
+    other = lab.new(path=str(path))
+    lab.resize(other, 80, 24)
+    lab.frame(other, "All sessions", "Collect inputs", "Compare outputs")
+    keys(lab, block, "s")
+    lab.frame(block, "Search")
+    select(B, True)
+    lab.frame(block, "Compare outputs", absent=("Search", "Collect inputs"))
+    for args in ({}, {"session_id": 1}, {"session_id": ""}, {"session_id": "bad id"},
+                 {"session_id": "x" * 129}):
+        assert not lab.rx("block", "call", *lab.target(block), "set_session",
+                          json.dumps(args), check=False)
+    lab.frame(block, "Compare outputs", absent=("Collect inputs", "All sessions"))
+    select("same-prefix", False)
+    lab.frame(block, "Session unavailable", absent=("Collect inputs", "Compare outputs"))
+    lab.frame(other, "All sessions", "Collect inputs", "Compare outputs")
+    for target in (block, other):
+        lab.rx("block", "close", "-s", lab.session, target)
+    print("PASS: set_session discovery, cold start, exact filtering, validation and isolation")
+
+
 def synthetic(lab):
     block = lab.new(path=str(lab.feed), motion=False)
     lab.resize(block, 80, 24)
@@ -378,6 +416,7 @@ def main():
                 lab = Lab(root, stack)
                 install_fixtures(lab)
                 lab.server((("legacy_minions", OLD),), prepare=guard_key_reads)
+                session_method(lab)
                 wide, compact = synthetic(lab)
                 if args.capture:
                     args.capture.write_text(wide.rstrip() + "\n\n" + compact.rstrip() + "\n")
