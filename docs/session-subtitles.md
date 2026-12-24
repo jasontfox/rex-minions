@@ -10,14 +10,16 @@ foreground for healthy task descriptions. Preserve the exact alias text
 for all identifiers and ASCII mode. Do not substitute lookalike glyphs.
 
 - Keep the current age-colored icon and optional pulse. Start the full
-  readable task at column 5. A 16-character label fits even at 24 columns.
+  readable task at column 5. The feed caps labels at 16 ASCII characters. They fit even at 24 columns.
+  Clip any oversized synthetic description at the frame edge only.
   On the very next line put the session alias alone at column 7, including
   the existing uncertainty suffix or lone question mark. Remove the TASK
   and SESSION headings. Retain muted stale tasks and the warning.
 - Follow the reference header with bold scope on the left and recent and
   quiet counts on the right when they fit. Otherwise stack them. Keep
   existing status, outcome, footer, resize and picker interactions. Do
-  not show a redundant CODEX line. Preserve the stale last-read diagnostic.
+  not show a redundant CODEX line. Outcomes and unavailable hints apply
+  only to empty scopes. Never spend a third header line on open rows. Preserve the stale last-read diagnostic.
 - Reserve header and footer first. Fit as many whole two-line tasks as
   possible, including at least one at 24×6 with open rows. Use spare lines
   for the quiet divider first and then blank spacing between tasks if all
