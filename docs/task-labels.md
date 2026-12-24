@@ -28,3 +28,15 @@ Verify nested paths, absent columns, invalid segments, duplicate tasks,
 long labels, role and generic fallbacks, no nickname leakage, compact and
 wide native frames, search and v0.3 interoperability against synthetic
 fixtures. Run all existing suites on disposable Rex. No live installation.
+
+## Coverage
+
+A read-only check of Codex 0.180.0 state_5 found 844 populated delegation
+paths among 944 threads, including nested delegations. The final segment
+matched known task names assigned in this session. No roles were populated
+in that sample. Older schemas without agent_path get role or generic
+labels only. A role describes responsibility and need not identify a task.
+Treat agent, worker, default, subagent and unknown case-insensitively,
+and separator-only slugs, as missing task names. Test that worker with
+role Reviewer becomes Reviewer, and worker without a role becomes Agent
+on a child. Do not infer intent from a recent action.
