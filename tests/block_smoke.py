@@ -24,6 +24,7 @@ AGES = re.compile(r"\b\d+[smhd]\b")
 MINT = "105;225;199"
 AMBER = "255;212;135"
 MUTED = "147;167;191"
+SUBTITLE = "136;157;185"
 
 
 def until(label, probe, accept, seconds=8):
@@ -175,10 +176,10 @@ def row_line(frame, task):
     return next(line for line in frame.splitlines() if task in line)
 
 
-def assert_vt_color(vt_line, text, rgb):
+def vt_style(vt_line, text):
     prefix, match, _ = vt_line.partition(text)
     assert match, vt_line
-    color = None
+    color, bold = None, False
     for sgr in re.findall(r"\x1b\[([0-9;]*)m", prefix):
         codes = re.findall(r"38;2;(\d+;\d+;\d+)|(\d+)", sgr or "0")
         for truecolor, code in codes:
@@ -186,11 +187,27 @@ def assert_vt_color(vt_line, text, rgb):
                 color = truecolor
             elif code in ("0", "39"):
                 color = None
-    assert color == rgb, repr(vt_line)
+            if code in ("0", "22"):
+                bold = False
+            elif code == "1":
+                bold = True
+    return color, bold
+
+
+def assert_vt_color(vt_line, text, rgb):
+    assert vt_style(vt_line, text)[0] == rgb, repr(vt_line)
+
+
+def assert_pair(frame, task, alias):
+    lines = frame.splitlines()
+    index = lines.index(row_line(frame, task))
+    assert lines[index].index(task) == 4 and lines[index].rstrip().endswith(task), frame
+    assert lines[index + 1].rstrip() == "      " + alias, frame
+    return index
 
 
 def assert_private(frame, *identifiers):
-    for text in (*identifiers, "THREAD", "LAST RECORD", "Recorded"):
+    for text in (*identifiers, "THREAD", "LAST RECORD", "Recorded", "CODEX", "TASK", "SESSION"):
         assert text not in frame, frame
     assert not AGES.search(frame), frame
 
@@ -219,8 +236,8 @@ def check_native_icons(lab):
         lab.resize(block, 80, 24)
         frame = lab.frame(block, "4 recent", "2 quiet", "Explore", "m motion off")
         vt = lab.capture(block, "vt")
-        heading = row_line(frame, "TASK")
-        assert heading.index("TASK") == 4 and heading.index("SESSION") == 22, frame
+        assert frame.splitlines()[0].startswith("All sessions"), frame
+        assert frame.splitlines()[0].endswith("2 quiet"), frame
         if ascii_mode:
             assert frame.isascii(), frame
         for i, (item, icon, fallback, task, _, rgb) in enumerate(items):
@@ -228,12 +245,14 @@ def check_native_icons(lab):
             glyph = fallback if ascii_mode else icon
             suffix = "s999?" if i == 5 else "s999"
             assert line.startswith(glyph + "   ") and line.index(task) == 4, frame
-            assert line.index(suffix) == 22 and line.rstrip().endswith(suffix), frame
+            index = assert_pair(frame, task, suffix)
             assert item not in line, line
             vt_line = row_line(vt, task)
             assert CSI.sub("", vt_line).rstrip() == line.rstrip(), repr(vt_line)
             assert_vt_color(vt_line, glyph, rgb)
-            assert_vt_color(vt_line, suffix, MUTED)
+            assert vt_style(vt_line, task)[1], repr(vt_line)
+            vt_alias = vt.splitlines()[index + 1]
+            assert vt_style(vt_alias, suffix) == (SUBTITLE, False), repr(vt_alias)
         assert_private(frame, *(row["thread"][:4] for row in rows))
         assert frame.index("Explain") < frame.index("Quiet / still open") < frame.index("Prepare"), frame
         if not ascii_mode:
@@ -241,7 +260,7 @@ def check_native_icons(lab):
             assert all(glyph in unescape(html) for _, glyph, _, _, _, _ in items), html
             captures.append(f"## 80×24\n\n```text\n{frame.rstrip()}\n```\n")
         lab.rx("block", "close", "-s", lab.session, block)
-    print("PASS: all six native glyphs and ASCII variants align with headings and use exact VT colors", flush=True)
+    print("PASS: all six native glyphs and ASCII variants preserve task and subtitle styles and alignment", flush=True)
     return captures, html
 
 
@@ -303,7 +322,7 @@ def run(lab):
 
     lab.key(block, "m")
     lab.frame(block, "m motion off")
-    for width, height in ((80, 24), (60, 16), (32, 16), (24, 6), (23, 6), (24, 5)):
+    for width, height in ((80, 24), (60, 17), (60, 16), (32, 16), (24, 6), (23, 6), (24, 5)):
         lab.resize(block, width, height)
         cut = lab.new(CUT, path=str(lab.feed), width=width, height=height, motion=False)
         lab.key(cut, "Up")
@@ -316,39 +335,50 @@ def run(lab):
             assert comparable(capture) == matches, (screen, capture)
         assert_private(screen, "a111", "b223", "c333", "Command", "Turn start")
         if width >= 32 and height >= 6:
+            assert lines[0].startswith("All sessions") and lines[0].endswith("1 quiet"), screen
             for task, alias in (("Build ios signed", "s111"), ("Review manifest", "s222"),
                                 ("Verify release", "s111")):
-                line = row_line(screen, task)
-                assert line[2] == " " and line.index(task) == 4 and line.index(alias) == 22, screen
-            assert ("TASK" in screen) == (width >= 60), screen
+                assert_pair(screen, task, alias)
+                assert row_line(screen, task)[2] == " ", screen
         if width == 24 and height == 6:
-            assert len(lines) == 6 and "Build ios…" in lines[2] and "s111" in lines[2], screen
-            assert "Review…" in lines[3] and "s222" in lines[3], screen
-            assert lines[2].index("s111") == lines[3].index("s222") == 19, screen
+            assert len(lines) == 6 and lines[0] == "All sessions", screen
+            assert "2 recent" in lines[1] and "1 quiet" in lines[1], screen
+            assert assert_pair(screen, "Build ios signed", "s111") == 2
+            assert "Review" not in screen and "Verify" not in screen, screen
             captures.append(f"## 24×6\n\n```text\n{screen.rstrip()}\n```\n")
         lab.rx("block", "close", "-s", lab.session, cut)
     print("PASS: exact native sizes and matching plain/VT frame cuts", flush=True)
 
     lab.resize(block, 24, 6)
     lab.key(block, "m")
-    lab.frame(block, "Build ios…", "1/3", "m motion on")
+    lab.frame(block, "Build ios signed", "1/3", "m motion on")
     lab.key(block, "Down")
-    lab.frame(block, "Review…", "Verify…", "2/3", absent=("Build ios",))
+    frame = lab.frame(block, "Review manifest", "2/3", absent=("Build ios", "Verify release"))
+    assert_pair(frame, "Review manifest", "s222")
     lab.key(block, "Down")
-    lab.frame(block, "Review…", "Verify…", "2/3")
+    frame = lab.frame(block, "Verify release", "3/3", absent=("Build ios", "Review manifest"))
+    assert_pair(frame, "Verify release", "s111")
+    lab.key(block, "Down")
+    lab.frame(block, "Verify release", "3/3")
+    lab.key(block, "Up")
 
     # Seed the build task near the quiet threshold, then let it cross without a write.
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'agentMessage', ?, 3)",
                         ((int(time.time()) - 56) * 1000,))
-    lab.frame(block, "Review…", "2/3", "2 recent", "1 quiet", seconds=2.25)
-    lab.frame(block, "Review…", "1/3", "1 recent", "2 quiet", seconds=6.5)
+    lab.frame(block, "Review manifest", "2/3", "2 recent", "1 quiet", seconds=2.25)
+    lab.frame(block, "Review manifest", "1/3", "1 recent", "2 quiet", seconds=6.5)
+    lab.key(block, "Down")
+    lab.frame(block, "Build ios signed", "2/3", seconds=2.25)
     with history:
         history.execute("INSERT INTO thread_items VALUES ('a111', 'turn', 'fileChange', ?, 4)",
                         (int(time.time()) * 1000,))
-    lab.frame(block, "Build ios…", "1/3", "2 recent", "✎", seconds=2.25)
+    lab.frame(block, "Build ios signed", "1/3", "2 recent", "✎", seconds=2.25)
+    lab.key(block, "Down")
+    lab.frame(block, "Review manifest", "2/3")
     lab.resize(block, 80, 24)
 
+    lab.frame(block, "1/3", "Build ios signed", "Review manifest", "Verify release")
     watcher.send_signal(signal.SIGSTOP)
     sample = json.loads(lab.feed.read_text())["sample"]
     stale = until("stale frame with rows and no pulse", redraw,
@@ -360,6 +390,7 @@ def run(lab):
     assert re.search(r"last read \d+s ago", stale), stale
     stale_vt = lab.capture(block, "vt")
     assert_vt_color(row_line(stale_vt, "Updates paused"), "Updates paused", AMBER)
+    assert vt_style(row_line(stale_vt, "Build ios signed"), "Build ios signed") == (MUTED, False)
     assert_vt_color(row_line(stale_vt, "Build ios signed"), "✎", MUTED)
     watcher.send_signal(signal.SIGCONT)
     recovered = lab.frame(block, "2 recent", "✎", absent=("Updates paused",), seconds=2.25)
@@ -390,15 +421,19 @@ def run(lab):
 
     lab.key(block, "m")
     lab.frame(block, "m motion on", "2 recent")
+    lab.resize(block, 24, 6)
+    lab.key(block, "Down")
+    lab.frame(block, "Review manifest", "2/3")
     with history:
         history.executemany("INSERT INTO thread_turns VALUES (?, 'turn', 'completed', ?, 5)",
                             ((alias, now) for alias in ("a111", "b223")))
-    lab.frame(block, "0 recent", "1 quiet", "Verify release",
+    lab.frame(block, "0 recent", "1 quiet", "Verify release", "1/1",
               absent=("Build ios signed", "Review manifest", *PULSES), seconds=2.25)
     with history:
         history.execute("INSERT INTO thread_turns VALUES ('c333', 'turn', 'completed', ?, 5)",
                         (now,))
     lab.frame(block, "No open turns recorded", absent=("Verify release", *PULSES), seconds=2.25)
+    lab.resize(block, 80, 24)
     # Orphan history overflows the real default viewport. Identity remains private.
     with history:
         history.executemany("INSERT INTO thread_turns VALUES (?, 'scroll', 'inProgress', ?, 1)",
@@ -418,7 +453,7 @@ def run(lab):
     listing = lab.rx("block", "list", "-s", lab.session)
     assert block not in listing and lab.anchor in listing, listing
     print("PASS: native frames, keys, synthetic SQLite watcher, degradation, reload and close")
-    return "# Minions activity icons\n\n" + "\n".join(captures), html
+    return "# Minions session subtitles\n\n" + "\n".join(captures), html
 
 
 def main():
