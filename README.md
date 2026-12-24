@@ -14,30 +14,6 @@ columns verified in Codex CLI 0.180.0. These are internal, version-specific
 databases. Older feeds support open sessions and show **Recent unavailable**
 in the picker. The v0.3.0 block can still read new snapshots.
 
-## Start the private watcher
-
-On the Rex server host, open the unpacked Minions source directory as the
-user running Rex. Panels in v0.6.0 still need a manually started writer.
-Keep an existing writer for the standard feed running, or start this
-foreground command in its own terminal:
-
-```sh
-python3 watch.py --directory "$HOME/.rex-minions"
-```
-
-Run one watcher per Codex home. Use a separate absolute output directory
-for each home, with an existing trusted parent. The watcher creates the
-directory with mode 0700 and requires it to be owned by the running user.
-It rejects a symlink at the directory leaf. Panels can share the atomically
-replaced `activity.json` file (mode 0600, at most 1 MiB).
-
-The watcher uses `CODEX_HOME` or defaults to `~/.codex`. It uses
-`CODEX_SQLITE_HOME` or defaults to the selected Codex home for SQLite.
-Pass `--home /absolute/codex/home` and `--db-dir /absolute/sqlite/directory`
-to override either path. Use `--once` for one sample with a nonzero exit
-on failure. The watcher opens both databases read-only and retries each
-second. If the feed stays degraded, check the paths, permissions and schema.
-
 ## Install and open the native block
 
 Run these commands on the server host from the Minions source directory.
@@ -76,8 +52,9 @@ rx ls
 ```
 
 Choose a session ID from `rx ls` and an anchor block ID from that session's
-block list. Opening with no options reads `~/.rex-minions/activity.json`
-under the Rex server account's home.
+block list. Open Minions with no options to start the private watcher in
+the background and read `~/.rex-minions/activity.json` under the Rex
+server account's home.
 
 ```sh
 session='YOUR_SESSION_ID'
@@ -87,24 +64,13 @@ block=$(rx block new -s "$session" -b "$anchor" local.minions.activity)
 rx block inspect -s "$session" "$block"
 ```
 
-The default mode checks for executable Python and readable `watch.py`.
-Set `MINIONS_PYTHON` or `MINIONS_WATCHER` in the Rex server process
-environment to override `/usr/bin/python3` or the helper beside the plugin.
-Use absolute paths. Rex API 65 treats empty overrides as unset and uses
-the defaults. A nonempty invalid override fails its prerequisite check.
-These settings control the panel's prerequisite checks.
-Use the corresponding executable and script in the manual writer command
-if you want it to use those paths. Set `CODEX_HOME` and `CODEX_SQLITE_HOME`
-in the writer's environment when using a custom Codex home or SQLite
-directory.
-
-An explicit path matching the standard feed uses default mode. A different
+An explicit path matching the standard feed uses managed mode. A different
 absolute `path` selects an external feed. An empty or relative `path` is
 invalid. Use `"external": true` to select
-external mode even for the standard feed. External mode reads the existing
-snapshot and skips the watcher prerequisite checks. For example, open the
-standard feed in external mode or pass a custom absolute path from the
-server:
+external mode even for the standard feed. External panels read the
+existing snapshot independently of the managed watcher. For example, open
+the standard feed in external mode or pass a custom absolute path from
+the server:
 
 ```sh
 rx block new -s "$session" -b "$anchor" local.minions.activity '{"external":true}'
@@ -117,6 +83,58 @@ with the pulse off, pass `{"motion":false}` as the options argument.
 Include `"ascii":true` in that JSON object if your terminal font lacks the
 glyphs or displays them wider than one cell. The panel needs at least 24
 columns and six rows.
+
+## Managed watcher
+
+The first managed panel starts the watcher. Managed panels across sessions
+on the same Rex server share it. A hidden panel or disconnected client
+still counts until the block closes. Closing the last managed panel stops
+the child owned by the plugin. Plugin or server shutdown also stops its
+child. When managed blocks are restored, the plugin starts a watcher again.
+
+The helper uses `CODEX_HOME` from the Rex server process environment or
+defaults to `~/.codex`. It uses `CODEX_SQLITE_HOME` or defaults to the
+selected Codex home for SQLite. Set `MINIONS_PYTHON` or `MINIONS_WATCHER`
+in the same environment to override `/usr/bin/python3` or the `watch.py`
+beside the plugin. Use absolute paths. Empty overrides use the default
+paths. Python must be executable and the script must be readable.
+
+The watcher creates the feed directory with mode 0700 under an existing
+trusted parent. It requires the directory to be owned by the server
+account and rejects a symlink at the directory leaf. It writes the private
+`activity.json` atomically with mode 0600 and a 1 MiB size limit.
+
+Follow **Check Minions Python**, **Check Minions watch.py** or **Check
+server HOME** to check the corresponding server setting. If **Retrying
+Minions** persists, check the feed directory owner, permissions and
+parent. The plugin spaces launch retries up to 30 seconds apart. If the
+feed reports sampling errors, check the Codex and SQLite directories and
+schema. The running watcher keeps sampling the read-only databases every
+second and can recover when they return. If the panel shows **Update Rex
+for Minions**, check the server version against the requirement above.
+Close all managed panels and reopen one after addressing it to resume
+automatic attempts.
+
+## Use a manual writer
+
+An existing manual writer can keep publishing the standard feed. The
+exclusive lock allows one writer in the output directory. When the manual
+writer is publishing, managed panels use its snapshots and leave it running
+when they close. Open managed panels can take over after it stops.
+
+For a standalone feed or an external panel, run the helper as the Rex
+server account from the Minions source directory:
+
+```sh
+python3 watch.py --directory "$HOME/.rex-minions"
+```
+
+Use a separate absolute output directory for each Codex home. Pass
+`--home /absolute/codex/home` and `--db-dir /absolute/sqlite/directory`
+to override either source path. Start the manual writer with the same
+sources as the Rex server if it shares the standard feed. Use `--once`
+for one sample. Exit code 75 means the feed lock is busy. Stop a
+foreground writer with **Ctrl-C**.
 
 ## Pick a session
 
@@ -181,10 +199,18 @@ rx block close -s "$session" "$block"
 Remove the Minions declaration from the server config, run
 `rex config check "$config"`, then run `rx config reload` to apply the
 change to that server. Remove the installed Minions modules and helper once
-nothing uses them. Stop the foreground watcher with **Ctrl-C** when no
-panels need it. The snapshot will go stale. After stopping the watcher,
-delete its `activity.json` and `.watch.lock` files and the empty directory
-if you no longer need the feed.
+nothing uses them. If you also ran a foreground writer, stop it with
+**Ctrl-C** when no panels need it. After all writers have exited, delete
+`activity.json`, `.watch.lock` and the empty directory if you no longer
+need the feed.
+
+## Roll back to v0.6.0
+
+Record the feed path and options for each panel, then close the panels.
+Install the three Lua files and `watch.py` from v0.6.0 together. Check the
+config and reload the selected server as above. Keep an existing manual
+writer running or start the v0.6.0 helper manually using the command above.
+Reopen the panels with their recorded options.
 
 ## Roll back to v0.5.2
 
@@ -192,10 +218,10 @@ Record the feed path and options for each panel, then close the panels.
 Copy `minions.lua`, `activity.lua`, `panel.lua` and `watch.py` from the
 v0.5.2 source archive to the install directory. Keep the plugin declaration,
 check the config and reload the selected server as above. Continue running
-the manual writer. If replacing a running writer with the v0.5.2 helper,
-stop it first and then start that helper with the same source and output
-settings. Reopen each panel with an explicit absolute `path`, including
-for the standard feed, and omit `external`.
+an existing manual writer, or start the v0.5.2 helper with the same source
+and output settings. If replacing a running writer, stop it before
+starting the other helper. Reopen each panel with an explicit absolute
+`path`, including for the standard feed, and omit `external`.
 
 ## Test and preview
 
@@ -205,6 +231,9 @@ From the source directory, with the target Rex version on PATH:
 python3 -B -m unittest discover -s tests
 sh tests/feed.sh
 sh tests/block.sh
+python3 -B tests/picker_smoke.py
+python3 -B tests/default_smoke.py
+python3 -B tests/lifecycle_smoke.py
 ```
 
 The smoke tests use disposable Rex servers and synthetic data.

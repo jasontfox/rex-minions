@@ -1,7 +1,9 @@
 """Black-box watcher checks against disposable synthetic Codex stores."""
 
 import contextlib
+import errno
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -12,6 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import watch
 
@@ -398,19 +401,53 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(self.output.stat().st_uid, os.getuid())
         self.assertEqual(self.snapshot.stat().st_uid, os.getuid())
         self.output.chmod(0o755)
-        self.once(success=False)
+        self.assertEqual(self.once(success=False).returncode, 1)
         self.output.chmod(0o700)
         target = self.base / "target"
         self.output.rename(target)
         self.output.symlink_to(target, target_is_directory=True)
         before = (target / "activity.json").stat()
-        self.once(success=False)
+        self.assertEqual(self.once(success=False).returncode, 1)
         after = (target / "activity.json").stat()
         self.assertEqual((before.st_ino, before.st_mtime_ns), (after.st_ino, after.st_mtime_ns))
 
+    def test_lock_open_failure_returns_ordinary_error(self):
+        self.output.mkdir(mode=0o700)
+        lock = self.output / ".watch.lock"
+        lock.symlink_to(self.base / "unused-lock")
+        result = self.once(success=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stderr, "Could not access the feed directory or start its writer.\n")
+        self.assertFalse(self.snapshot.exists())
+        lock.unlink()
+        self.once()
+
+    def test_only_nonblocking_flock_contention_returns_busy(self):
+        busy = "The feed already has a writer.\n"
+        generic = "Could not access the feed directory or start its writer.\n"
+        failures = [
+            ("watch.fcntl.flock", errno.EAGAIN, 75, busy),
+            ("watch.fcntl.flock", errno.EWOULDBLOCK, 75, busy),
+            ("watch.fcntl.flock", errno.EACCES, 75, busy),
+            ("watch.fcntl.flock", errno.EPERM, 1, generic),
+            ("watch.fcntl.flock", errno.EIO, 1, generic),
+            ("watch.Path.mkdir", errno.EAGAIN, 1, generic),
+            ("watch.os.open", errno.EACCES, 1, generic),
+        ]
+        for operation, error, code, message in failures:
+            with self.subTest(operation=operation, error=error):
+                stderr = io.StringIO()
+                with (patch.object(sys, "argv", self.command(once=True)[2:]),
+                      patch(operation, side_effect=OSError(error, PRIVATE)),
+                      contextlib.redirect_stderr(stderr)):
+                    self.assertEqual(watch.main(), code)
+                self.assertEqual(stderr.getvalue(), message)
+                self.assertFalse(self.snapshot.exists())
+        self.once()
+
     def test_missing_store_and_unsupported_schema(self):
         self.history_path.rename(self.base / "removed-history.sqlite")
-        self.once(success=False)
+        self.assertEqual(self.once(success=False).returncode, 1)
         self.assertFalse(self.history_path.exists())
         self.assertEqual(self.read(), {
             "version": 1, "sample": 0, "health": "error", "count": 0, "rows": [],
@@ -429,7 +466,9 @@ class WatchTests(unittest.TestCase):
         with self.running_watcher() as child:
             first = self.wait_for(child, lambda sample: sample["health"] == "ok")
             self.assertFalse(self.rows(first)["late"]["certain"])
-            self.once(success=False)
+            contender = self.once(success=False)
+            self.assertEqual(contender.returncode, 75)
+            self.assertEqual(contender.stderr, "The feed already has a writer.\n")
             self.state.execute("BEGIN IMMEDIATE")
             self.thread("late", session="late-session", nickname="\x1b[31m/unsafe")
             self.history.execute("BEGIN IMMEDIATE")
