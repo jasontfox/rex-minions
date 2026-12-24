@@ -153,6 +153,11 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         local count_gap = "   "
         local counts = recent .. count_gap .. quiet
         local inline = cells(scope) + cells(counts) < width
+        if not inline and cells(scope) + cells(recent) + cells(quiet) + 1 < width then
+            count_gap = " "
+            counts = recent .. count_gap .. quiet
+            inline = true
+        end
         if not inline then
             append(scope, "bold")
             if cells(counts) > width then
@@ -225,7 +230,10 @@ function panel.layout(view, width, height, first, motion, ascii, tick, now)
         end
         local spans, group, moving = task_row(rows[index], width, healthy, motion, ascii, tick, now, view.sample)
         lines[#lines + 1] = spans
-        append("      " .. group, "subtitle")
+        local subtitle, add = line(width)
+        add("      ")
+        add(group, "subtitle")
+        lines[#lines + 1] = subtitle
         result.moving = result.moving or moving
     end
     for _ = 1, extra do
