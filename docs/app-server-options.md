@@ -2,10 +2,25 @@
 
 **Research for [increment 2](../NEXT-THEME.md).** Recommendation pending
 an isolated interoperability trial. Keep SQLite as the baseline. Offer
-one local Codex app server per user and trust boundary for participating
-clients. Collect status through a private connection. Use verified owner
+one local Codex app server per user or shared trust boundary for
+participating clients. Collect status through a private connection. Use verified owner
 events for active operations. Do not route all existing sessions through
 a new process just to power the panel.
+
+## Deployment boundary
+
+Design for a single user or a single trusted group of clients on one
+host. Everyone using that server may already see activity from the other
+clients. No per-user authorization layer or session isolation is required
+inside this boundary. For separate trust boundaries, use separate homes,
+sockets and feed directories. The session picker remains a view filter.
+
+Evaluate routing independently of data visibility. Receiving a copy of a
+notification inside this boundary is acceptable. A server request that
+expects an answer has different consequences. Minions must never answer,
+consume, delay or duplicate an approval or user question. Distinguish a
+request observed on the wire from a prompt actually rendered by a client.
+Keep raw content out of the feed, diagnostics and captures.
 
 ## What the user would see
 
