@@ -32,9 +32,19 @@ block input as arguments, detachment, a terminal or a service manager.
 
 ## Contention and recovery
 
-Reserve exit 75 for nonblocking flock contention only. Preserve other
-failure codes and generic messages. On API 65 handle:wait() returns a
-table with code. After 75 sample the feed mtime via protected rex.fs.stat
+Change watch.py to translate EAGAIN/EWOULDBLOCK or EACCES only at the
+nonblocking flock call into a distinct busy exception caught before the
+generic handler in main. Return 75 there only. Preserve generic messages
+and exit 1 for directory, open, permission and other ordinary errors.
+Test each classification. Install Lua and helper together.
+
+Rex 1.1.0-preview.3 API 65 is the minimum and tested target. As verified
+in a disposable plugin, handle:wait() returns a table with numeric code.
+If the returned result lacks a numeric code, never infer contention.
+Show a fixed Rex compatibility hint and suspend automatic attempts until
+last close or plugin restart. Handle intentional stops before decoding. A killed child reports numeric -1 and is retryable.
+
+After 75 sample the feed mtime via protected rex.fs.stat
 every two seconds. Establish a baseline at contention. Advancing mtime
 on regular files indicates ongoing publication, even during SQLite
 errors. Suppress launches while advancing. If missing or unchanged for
