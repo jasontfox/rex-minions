@@ -3,10 +3,11 @@
 from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
+import sys
 import tempfile
 import time
 
-from block_smoke import FLAVOR, Lab
+from block_smoke import FLAVOR, Lab, until
 from picker_smoke import publish, row
 
 
@@ -25,8 +26,9 @@ def marker(path, signal):
         "#!/bin/sh\n"
         "'''exec' /usr/bin/python3 \"$0\" \"$@\"\n"
         "' '''\n"
+        "import sys\n"
         f"with open({output}, 'a') as log:\n"
-        "    log.write('executed\\n')\n"
+        "    log.write(repr(sys.argv[1:]) + '\\n')\n"
     )
     path.chmod(0o700)
 
@@ -78,16 +80,15 @@ def fixture(lab, path):
             rows=[row("lake-row", "sample-session", now)], path=path)
 
 
-def options_and_no_launch():
-    with sandbox("default and external panels") as lab:
+def external_options():
+    with sandbox("external panels and invalid inputs") as lab:
         python = lab.root / "PRIVATE-python"
         marker(python, lab.signal)
         lab.env["MINIONS_PYTHON"] = str(python)
         lab.server()
         assert not lab.signal.exists() and not lab.default_feed.exists()
 
-        close(lab, panel(lab, (HISTORY_ERROR,)))
-        for options in ({"path": str(lab.default_feed)}, {"external": True},
+        for options in ({"external": True},
                         {"external": True, "path": str(lab.default_feed)},
                         {"path": str(lab.feed)}, {"path": ""}, {"path": "relative.json"}):
             close(lab, panel(lab, (HISTORY_ERROR,), options=options))
@@ -95,7 +96,7 @@ def options_and_no_launch():
 
         fixture(lab, lab.default_feed)
         fixture(lab, lab.feed)
-        for options in (None, {"path": str(lab.default_feed)}, {"external": True},
+        for options in ({"external": True},
                         {"external": True, "path": str(lab.default_feed)},
                         {"path": str(lab.feed)}):
             close(lab, panel(lab, (TASK, "1 recent"), options=options))
@@ -117,7 +118,23 @@ def options_and_no_launch():
         assert all(fingerprint(path) == before for path, before in fingerprints.items())
         assert list(lab.feed.parent.iterdir()) == [lab.feed]
         assert list(lab.default_feed.parent.iterdir()) == [lab.default_feed]
-    print("PASS: no-options default, exact path, explicit external, custom paths and no launches")
+    print("PASS: external panels and invalid paths never launch a helper")
+
+
+def managed_options():
+    with sandbox("managed panels") as lab:
+        launches = lab.root / "managed-launches"
+        marker(lab.root / "watch.py", launches)
+        lab.server()
+        assert not launches.exists() and not lab.default_feed.exists()
+        arguments = repr(["--directory", str(lab.default_feed.parent)])
+        for count, options in enumerate((None, {"path": str(lab.default_feed)}), 1):
+            block = panel(lab, ("Retrying Minions",), options=options)
+            until("managed helper arguments", lambda: launches.read_text().splitlines() if launches.exists() else [],
+                  lambda lines: lines == [arguments] * count)
+            close(lab, block)
+        assert not lab.default_feed.exists()
+    print("PASS: omitted path and exact default path launch with the validated directory")
 
 
 def failure_probe(path, body):
@@ -160,19 +177,23 @@ end
 
 def symlinks_and_manual_feed():
     with sandbox("symlink prerequisites") as lab:
-        python = lab.root / "PRIVATE-python"
-        marker(python, lab.signal)
-        for option, target in (("PYTHON", python), ("WATCHER", lab.root / "watch.py")):
+        launches = lab.root / "managed-launches"
+        marker(lab.root / "watch.py", launches)
+        for option, target in (("PYTHON", Path(sys.executable)), ("WATCHER", lab.root / "watch.py")):
             link = lab.root / f"PRIVATE-link-{option}"
             link.symlink_to(target)
             lab.env[f"MINIONS_{option}"] = str(link)
         lab.server()
-        close(lab, panel(lab, (HISTORY_ERROR,)))
+        close(lab, panel(lab, ("Retrying Minions",)))
+        assert launches.exists()
 
     with sandbox("empty environment overrides use defaults") as lab:
+        launches = lab.root / "managed-launches"
+        marker(lab.root / "watch.py", launches)
         lab.env.update(MINIONS_PYTHON="", MINIONS_WATCHER="")
         lab.server()
-        close(lab, panel(lab, (HISTORY_ERROR,)))
+        close(lab, panel(lab, ("Retrying Minions",)))
+        assert launches.exists()
 
     with sandbox("missing default helper with manual feed") as lab:
         (lab.root / "watch.py").unlink()
@@ -232,7 +253,8 @@ register {""", 1))
 
 
 if __name__ == "__main__":
-    options_and_no_launch()
+    external_options()
+    managed_options()
     prerequisites()
     symlinks_and_manual_feed()
     lookup_failures()

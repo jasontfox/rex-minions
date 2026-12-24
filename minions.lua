@@ -39,10 +39,11 @@ local function readable(path)
     return ok and closed
 end
 
-local function installation_hint()
-    local python = file_metadata(os.getenv("MINIONS_PYTHON") or "/usr/bin/python3")
-    if not python or python.executable ~= true then
-        return "Check Minions Python"
+local function resolve_installation()
+    local python = os.getenv("MINIONS_PYTHON") or "/usr/bin/python3"
+    local metadata = file_metadata(python)
+    if not metadata or metadata.executable ~= true then
+        return nil, "Check Minions Python"
     end
     local watcher = os.getenv("MINIONS_WATCHER")
     if watcher == nil then
@@ -51,17 +52,19 @@ local function installation_hint()
         watcher = script and script .. "/watch.py"
     end
     if not file_metadata(watcher) or not readable(watcher) then
-        return "Check Minions watch.py"
+        return nil, "Check Minions watch.py"
     end
+    return python, watcher
 end
 
 local function resolve_source(options)
     local path = options.path
     local home = directory(rex.fs.home_dir)
-    local default = home and home .. "/.rex-minions/activity.json"
+    local managed_directory = home and home .. "/.rex-minions"
+    local default = managed_directory and managed_directory .. "/activity.json"
     if path == nil then
         if default == nil then
-            return nil, "Check server HOME"
+            return nil, nil, "Check server HOME"
         end
         path = default
     end
@@ -69,24 +72,213 @@ local function resolve_source(options)
         return nil
     end
     if path == default and not options.external then
-        return path, installation_hint()
+        return path, managed_directory
     end
     return path
+end
+
+local demand = {}
+local pending, owned, hint, suspended
+local backoff = 1
+local start_delay = 0.05
+local starting_hint, retry_hint = "Starting Minions", "Retrying Minions"
+
+local function schedule(delay, callback)
+    local timer = {}
+    pending = timer
+    timer.handle = rex.after(delay, function()
+        if pending ~= timer then
+            return
+        end
+        pending = nil
+        if next(demand) then
+            callback()
+        end
+    end)
+end
+
+local start
+local function retry(message)
+    hint = message or retry_hint
+    schedule(backoff, start)
+    backoff = math.min(backoff * 2, 30)
+end
+
+local function mtime(path)
+    local metadata = file_metadata(path)
+    if metadata and type(metadata.mtime) == "number" then
+        return metadata.mtime
+    end
+end
+
+local function monitor_contention(path)
+    local previous = mtime(path)
+    local last_progress = rex.time.now()
+    local function sample_mtime()
+        local current = mtime(path)
+        local now = rex.time.now()
+        if previous and current and current > previous then
+            last_progress = now
+            hint, backoff = nil, 1
+        end
+        previous = current
+        if now - last_progress >= 6 then
+            retry()
+        else
+            schedule(2, sample_mtime)
+        end
+    end
+    hint = retry_hint
+    schedule(2, sample_mtime)
+end
+
+local function kill(run)
+    if run.handle then
+        local ok, _, err = pcall(function() return run.handle:kill() end)
+        run.signal_failed = not ok or err ~= nil
+    end
+end
+
+local function wait(run)
+    -- API 65 only permits a protected wait once it can return without yielding.
+    while true do
+        local ok, running = pcall(function() return run.handle:running() end)
+        if not ok or not running then
+            break
+        end
+        if run.signal_failed then
+            kill(run)
+        end
+        rex.sleep(0.25)
+    end
+    return pcall(function() return run.handle:wait() end)
+end
+
+local function finish(run, result, wait_failed)
+    owned = nil
+    if not next(demand) then
+        return
+    end
+    if run.stopping then
+        hint = starting_hint
+        schedule(start_delay, start)
+        return
+    end
+    if rex.time.now() - run.started >= 10 then
+        backoff = 1
+    end
+    if wait_failed then
+        retry()
+    elseif type(result) ~= "table" or type(result.code) ~= "number" then
+        hint, suspended = "Update Rex for Minions", true
+    elseif result.code == 75 then
+        monitor_contention(run.directory .. "/activity.json")
+    else
+        retry()
+    end
+end
+
+start = function()
+    local _, managed_directory = next(demand)
+    local run = { directory = managed_directory }
+    owned = run
+    local python, watcher = resolve_installation()
+    if run.stopping then
+        finish(run)
+        return
+    end
+    if not python then
+        owned = nil
+        retry(watcher)
+        return
+    end
+
+    local ok, handle = pcall(function()
+        return rex.exec.start({ python, "-B", watcher, "--directory", managed_directory },
+            { stdout = false, stderr = false })
+    end)
+    if not ok or not handle then
+        if run.stopping then
+            finish(run)
+        else
+            owned = nil
+            retry()
+        end
+        return
+    end
+    run.handle, run.started = handle, rex.time.now()
+    if run.stopping then
+        kill(run)
+    else
+        hint = nil
+    end
+
+    local waited, result = wait(run)
+    local wait_failed = not waited
+    if wait_failed then
+        -- Keep the Rex callback that owns the child alive until it is reaped.
+        hint = next(demand) and retry_hint or nil
+        while not waited do
+            kill(run)
+            waited, result = wait(run)
+            if not waited then
+                rex.sleep(1)
+            end
+        end
+    end
+    finish(run, result, wait_failed)
+end
+
+local function set_demand(previous, lifetime, managed_directory)
+    if previous then
+        demand[previous] = nil
+    end
+    if managed_directory then
+        demand[lifetime] = managed_directory
+    end
+    if next(demand) then
+        if not pending and not owned and not suspended then
+            hint = starting_hint
+            schedule(start_delay, start)
+        end
+    elseif previous then
+        local timer = pending
+        pending, hint, suspended, backoff = nil, nil, nil, 1
+        if timer and timer.handle then
+            pcall(function() timer.handle:cancel() end)
+        end
+        if owned and not owned.stopping then
+            owned.stopping = true
+            kill(owned)
+        end
+    end
+end
+
+local function supervisor_hint(now)
+    if owned and not owned.stopping and owned.started and not hint then
+        if now - owned.started < 2 then
+            return starting_hint
+        end
+    end
+    return hint
 end
 
 local function layout(self)
     local cache = self.cache
     local now = rex.time.now()
-    local hint = cache.view.status == "error" and not cache.trusted and cache.hint or nil
+    local warning
+    if cache.view.status == "error" and not cache.trusted then
+        warning = cache.managed and supervisor_hint(now) or cache.hint
+    end
     if cache.picker then
         local result = panel.picker(cache.view, cache.picker, cache.width, cache.height,
-            self.options.ascii == true, math.floor(now), hint)
+            self.options.ascii == true, math.floor(now), warning)
         cache.picker.first = result.first
         cache.moving = false
         return result
     end
     local result = panel.layout(cache.view, cache.width, cache.height, cache.first,
-        self.state.motion, self.options.ascii == true, math.floor(now * 4) % 4, math.floor(now), hint)
+        self.state.motion, self.options.ascii == true, math.floor(now * 4) % 4, math.floor(now), warning)
     cache.first = result.first
     cache.moving = result.moving
     return result
@@ -314,13 +506,19 @@ rex.block_type {
             self.state.motion = self.options.motion ~= false
         end
         local state, cache = self.state, self.cache
-        cache.path, cache.hint = resolve_source(self.options)
+        local managed_directory
+        cache.path, managed_directory, cache.hint = resolve_source(self.options)
         if not cache.path or state.scope_path ~= cache.path then
             state.scope_path, state.scope_feed = cache.path, nil
             state.scope_kind, state.scope_id = "all", nil
         end
 
+        local previous = cache.managed and cache.lifetime
         cache.lifetime = {}
+        cache.managed = managed_directory ~= nil
+        if previous or cache.managed then
+            set_demand(previous, cache.lifetime, managed_directory)
+        end
         cache.view = { status = "error", sample = 0, rows = {}, recent = 0, quiet = 0 }
         cache.trusted = nil
         cache.picker = nil
@@ -329,7 +527,11 @@ rex.block_type {
         poll(self)
     end,
     close = function(self)
-        self.cache.lifetime = nil
+        local cache = self.cache
+        if cache.managed and cache.lifetime then
+            set_demand(cache.lifetime)
+        end
+        cache.lifetime = nil
     end,
     draw = function(self, frame)
         local cache = self.cache
