@@ -26,7 +26,7 @@ Rex server per suite. Serialize file-specific commits and verified pushes.
    v0.3 interoperability. Run on the branch containing both announced
    commits and picker edits.
 
-Review captures and fix failures with each owner. Delivery worker runs
+Review captures and fix failures with each owner. A separate release worker runs
 Python discovery, feed.sh, block.sh and picker_smoke.py serially on the
 integrated head plus git diff --check. After all pass open one PR, verify
 checks, merge and confirm the tree. Tag the verified merge with the next
@@ -41,4 +41,4 @@ no CODEX, outcomes and unavailable hints only on empty scopes, stale
 last-read time and status, footer and keyboard behavior, and scroll
 identity and clamping on resize or removal. Cover these in deterministic
 and native tests as applicable. The coordinator inspects the colored
-capture and opens it in Leaf before authorizing delivery.
+capture and opens it in Leaf in a new Rex tab before authorizing delivery.
