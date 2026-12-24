@@ -1,6 +1,6 @@
 # Minions · Start the watcher with the block
 
-**Research complete · implementation pending · baseline v0.5.2**
+**Default feed packaged for v0.6.0 · process supervision is next**
 
 Opening Minions should be enough. On a standard install in Docker, the
 first panel starts the watcher in the background, other panels share it,
@@ -81,6 +81,11 @@ existing Rex startup. Avoid adding systemd or another long-running service.
 ## Ordered increments
 
 ### 1 · Package a managed default
+
+The v0.6.0 package makes the block path optional, preserves external
+feeds and shows setup hints for missing prerequisites. Keep the manual
+writer running until increment 2 adds process supervision. See the
+[packaging design](docs/watcher-default.md).
 
 **Depends on** the v0.5.2 feed and block contract. Install the helper with
 the plugin using trusted absolute paths. Use one managed home and feed
