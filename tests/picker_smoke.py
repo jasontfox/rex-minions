@@ -83,8 +83,13 @@ def publish(lab, now, entries, *, rows=(), token=TOKEN, path=None):
 
 
 def row(thread, session, now, certain=True, age=0):
+    names = {"lake-row": "collect_inputs", "dune-row": "compare_outputs", "mist-row": "review_notes"}
     return dict(thread=thread, turn="turn", session=session, certain=certain,
-                name="review_manifest", at=now - age, item="Command")
+                name=names[thread], at=now - age, item="Command")
+
+
+def assert_no_elapsed(frame):
+    assert not re.search(r"\b[0-9]+[smhd]\b", frame), frame
 
 
 def marked(frame):
@@ -107,15 +112,21 @@ def synthetic(lab):
                 ("other-failed", "Fir", 240, "failed"),
                 ("other-seen", "Alder", 300, "seen")]
     publish(lab, now, sessions, rows=rows)
-    lab.frame(block, "2 recent", "1 quiet")
+    lab.frame(block, "Collect inputs", "Compare outputs", "Review notes",
+              "2 recent", "1 quiet", absent=("lake", "dune", "mist"))
     keys(lab, block, "s")
     picker = lab.frame(block, "All sessions", "Search", "Unassigned", "Last seen",
                        "Completed", "Interrupted", "Failed")
     task_lines = [line for line in picker.splitlines() if "Review manifest" in line]
-    assert len(task_lines) == 2, picker
+    assert len(task_lines) == 2 and all(line.rstrip().endswith("1 open") for line in task_lines), picker
+    assert_no_elapsed(picker)
     aliases = [line.split()[0] for line in task_lines]
     assert len(set(aliases)) == 2 and all(len(alias) == 4 for alias in aliases), picker
-    assert "All sessions" in marked(picker), picker
+    assert "All sessions" in marked(picker) and marked(picker).endswith("3 open"), picker
+    for label, outcome in (("Verify release", "Completed"), ("Spruce", "Interrupted"),
+                           ("Fir", "Failed"), ("Alder", "Last seen")):
+        assert any(label in line and line.rstrip().endswith(outcome)
+                   for line in picker.splitlines()), picker
     assert picker.index("All sessions") < picker.index("Review manifest") < picker.index("Verify release"), picker
     assert PRIVATE not in picker
     for separator in ("space", "shift+-"):
@@ -129,12 +140,15 @@ def synthetic(lab):
     keys(lab, block, "shift+b", "e", "t", "a", "Backspace", "a")
     lab.frame(block, "Review manifest", "1/1", absent=("Verify release", "Unassigned"))
     keys(lab, block, "Enter")
-    lab.frame(block, "Review manifest", "dune", "0 recent", "1 quiet", absent=("lake", "mist"))
+    selected = lab.frame(block, f"{aliases[1]} Review manifest", "Compare outputs",
+                         "0 recent", "1 quiet", absent=("Collect inputs", "Review notes"))
+    assert any("Compare outputs" in line and line.rstrip().endswith(aliases[1])
+               for line in selected.splitlines()), selected
     keys(lab, block, "s")
     picker = lab.frame(block, "Search", "Unassigned")
     assert aliases[1] in marked(picker), picker
     keys(lab, block, "a", "Escape")
-    lab.frame(block, "dune", absent=("Search", "lake", "mist"))
+    lab.frame(block, "Compare outputs", absent=("Search", "Collect inputs", "Review notes"))
 
     # Move from All to Alpha, reorder the source under the cursor, then
     # remove Alpha. Enter must leave the picker open until another move.
@@ -158,9 +172,11 @@ def synthetic(lab):
     keys(lab, block, "s")
     lab.frame(block, "Search", "Unassigned", "Verify release")
     keys(lab, block, "u", "n", "a", "Enter")
-    lab.frame(block, "Unassigned", "mist", "1 recent", absent=("lake", "dune"))
+    lab.frame(block, "? Unassigned", "Review notes", "1 recent", "0 quiet",
+              absent=("Collect inputs", "Compare outputs"))
     keys(lab, block, "a", "s", "a", "l", "p", "Enter")
-    lab.frame(block, "Review manifest", "lake", absent=("mist", "dune"))
+    lab.frame(block, f"{aliases[0]} Review manifest", "Collect inputs", "1 recent",
+              absent=("Review notes", "Compare outputs"))
     keys(lab, block, "s")
     lab.resize(block, 24, 6)
     compact = lab.frame(block, "Search")
@@ -178,20 +194,21 @@ def synthetic(lab):
     # a failed read. Optional token omission preserves the selection.
     now = int(time.time())
     publish(lab, now, [], rows=[row("dune-row", B, now)])
-    lab.frame(block, "Session unavailable · a all", absent=("dune", "All sessions"))
-    lab.frame(block, "Session unavailable · a all", "Updates paused", absent=("dune",))
+    lab.frame(block, "Session unavailable · a all", absent=("Compare outputs", "All sessions"))
+    lab.frame(block, "Session unavailable · a all", "Updates paused", absent=("Compare outputs",))
     publish(lab, int(time.time()), None, rows=[row("lake-row", A, int(time.time()))], token=None)
-    lab.frame(block, "lake", absent=("Updates paused", "All sessions"))
+    lab.frame(block, "Collect inputs", absent=("Updates paused", "All sessions"))
     keys(lab, block, "s")
     lab.frame(block, "Recent unavailable", "Search")
     keys(lab, block, "Escape")
     now = int(time.time())
     publish(lab, now, [(A, PRIVATE, 0, "open")], rows=rows)
     keys(lab, block, "s")
-    lab.frame(block, "Recent unavailable", "Review manifest", absent=("PRIVATE", "DO_NOT_CAPTURE"))
+    lab.frame(block, "Recent unavailable", "Collect inputs", "3 open",
+              absent=("PRIVATE", "DO_NOT_CAPTURE"))
     keys(lab, block, "Escape")
     publish(lab, now, sessions, rows=rows, token="b" * 64)
-    lab.frame(block, "All sessions", "lake", "dune", "mist")
+    lab.frame(block, "All sessions", "Collect inputs", "Compare outputs", "Review notes")
     result = lab.rx("block", "call", *lab.target(block), "key_reads")
     assert json.loads(result) == {"count": 0}, result
     print("PASS: search, aliases, reorder/removal, unassigned, compact, stale, privacy and cached keys")
@@ -217,9 +234,10 @@ def sqlite_fixture(home):
             rollout = sessions / f"{thread}.jsonl"
             rollout.write_text(json.dumps({"type": "session_meta", "payload": {
                 "id": thread, "session_id": session, "title": PRIVATE}}) + "\n")
+            task = "verify_bundle" if thread == "dune-root" else "publish_release"
             state.execute("INSERT INTO threads VALUES (?, ?, ?, ?, 'cli', ?, ?)",
                           (thread, str(rollout), nickname, PRIVATE, archived,
-                           "/root/private-scope/publish_release"))
+                           f"/root/private-scope/{task}"))
         state.executemany("INSERT INTO threads VALUES (?, NULL, ?, ?, 'cli', 0, ?)", [
             ("link-leaf", "LegacyLeaf", "Leaf", "/root/private-scope/sign_build"),
             ("fork-branch", None, None, None),
@@ -263,15 +281,20 @@ def integration(lab):
     legacy = lab.new(OLD, path=str(lab.feed), motion=False)
     for block in (first, second, legacy):
         keys(lab, block, "Up")
-        lab.frame(block, "link", "dune", "mist", "2 recent", "1 quiet",
-                  absent=("PRIVATE", "DO_NOT_CAPTURE"))
+    lab.frame(legacy, "link", "dune", "mist", "2 recent", "1 quiet",
+              absent=("PRIVATE", "DO_NOT_CAPTURE"))
+    for block in (first, second):
+        lab.frame(block, "Sign build", "Verify bundle", "Agent", "mist?", "2 recent", "1 quiet",
+                  absent=("link", "dune", "PRIVATE", "DO_NOT_CAPTURE"))
     lab.frame(legacy, "sign_b", absent=("LegacyLeaf",))
-    for block, query in ((first, ("a", "l", "p")), (second, ("b", "e", "t"))):
+    for block, query, name in ((first, ("a", "l", "p"), "Publish release"),
+                               (second, ("b", "e", "t"), "Verify bundle")):
         keys(lab, block, "s", *query)
-        lab.frame(block, "1/1", "Publish release")
+        lab.frame(block, "1/1", name)
         keys(lab, block, "Enter")
-    lab.frame(first, "link", "Sign build", "1 recent", "0 quiet", absent=("dune", "mist", "PRIVATE"))
-    lab.frame(second, "dune", "1 recent", "0 quiet", absent=("link", "mist"))
+    lab.frame(first, "same Publish release", "Sign build", "1 recent", "0 quiet",
+              absent=("Verify bundle", "Agent", "PRIVATE"))
+    lab.frame(second, "beta Verify bundle", "1 recent", "0 quiet", absent=("Sign build", "Agent"))
     snapshot = json.loads(lab.feed.read_text())
     assert [item["id"] for item in snapshot["sessions"] if item["outcome"] != "open"] == [
         f"recent-{i:02d}" for i in range(20)], snapshot["sessions"]
@@ -283,8 +306,11 @@ def integration(lab):
         history.executemany("UPDATE thread_turns SET status = ?, completed_at = ? WHERE thread_id = ?",
                             (("failed", now, "link-leaf"), ("interrupted", now, "dune-root"),
                              ("completed", now, "mist-unknown")))
-    lab.frame(first, "Publish release", "Failed", absent=("link", "No history", "dune"))
-    lab.frame(second, "Publish release", "Interrupted", absent=("dune", "link"))
+    for block, scope, outcome in ((first, "same Publish release", "Failed"),
+                                  (second, "beta Verify bundle", "Interrupted")):
+        frame = lab.frame(block, scope, outcome, "0 recent", "0 quiet",
+                          absent=("Sign build", "Agent", "No history"))
+        assert_no_elapsed(frame)
     lab.frame(legacy, "No open turns recorded")
     with (lab.root / "minions.lua").open("a") as plugin:
         plugin.write("\n-- Picker reload check\n")
@@ -293,7 +319,7 @@ def integration(lab):
                                                       (lab.root / "rex.log").read_text())),
           lambda count: count >= 2)
     lab.frame(first, "Publish release", "Failed", absent=("All sessions",))
-    lab.frame(second, "Publish release", "Interrupted", absent=("All sessions",))
+    lab.frame(second, "Verify bundle", "Interrupted", absent=("All sessions",))
 
     # Generate a genuine old feed with an open session, then apply the
     # new reader's picker against it using a second, disposable output.
@@ -307,11 +333,11 @@ def integration(lab):
                    env=lab.env, check=True)
     old_feed = lab.new(path=str(old_output / "activity.json"), motion=False)
     keys(lab, old_feed, "Up")
-    lab.frame(old_feed, "link", "LegacyLeaf")
+    lab.frame(old_feed, "LegacyLeaf", "1 recent", absent=("link", "dune", "mist"))
     keys(lab, old_feed, "s", "Down")
     lab.frame(old_feed, "Recent unavailable", "LegacyLeaf")
     keys(lab, old_feed, "Enter")
-    lab.frame(old_feed, "LegacyLeaf", "link", absent=("All sessions",))
+    lab.frame(old_feed, "same LegacyLeaf", "1 recent", absent=("All sessions", "link"))
     assert watcher.poll() is None
     print("PASS: shared SQLite watcher, nested ancestry, isolated scopes, reload and v0.3.0 interoperability")
 
