@@ -11,18 +11,82 @@ local styles = {
     amber = style { fg = "#ffd487", bold = true },
 }
 
+local function absolute(path)
+    return type(path) == "string" and path:sub(1, 1) == "/"
+end
+
+local function directory(lookup)
+    local ok, path = pcall(lookup)
+    if ok and absolute(path) then
+        return (path:gsub("/+$", ""))
+    end
+end
+
+local function file_metadata(path)
+    if absolute(path) then
+        local ok, metadata = pcall(rex.fs.stat, path)
+        if ok and type(metadata) == "table" and metadata.kind == "file" then
+            return metadata
+        end
+    end
+end
+
+local function readable(path)
+    local ok, closed = pcall(function()
+        local file = io.open(path, "rb")
+        return file and file:close()
+    end)
+    return ok and closed
+end
+
+local function installation_hint()
+    local python = file_metadata(os.getenv("MINIONS_PYTHON") or "/usr/bin/python3")
+    if not python or python.executable ~= true then
+        return "Check Minions Python"
+    end
+    local watcher = os.getenv("MINIONS_WATCHER")
+    if watcher == nil then
+        -- Rex resolves this relative to the calling Lua function.
+        local script = directory(function() return rex.fs.script_dir() end)
+        watcher = script and script .. "/watch.py"
+    end
+    if not file_metadata(watcher) or not readable(watcher) then
+        return "Check Minions watch.py"
+    end
+end
+
+local function resolve_source(options)
+    local path = options.path
+    local home = directory(rex.fs.home_dir)
+    local default = home and home .. "/.rex-minions/activity.json"
+    if path == nil then
+        if default == nil then
+            return nil, "Check server HOME"
+        end
+        path = default
+    end
+    if not absolute(path) then
+        return nil
+    end
+    if path == default and not options.external then
+        return path, installation_hint()
+    end
+    return path
+end
+
 local function layout(self)
     local cache = self.cache
     local now = rex.time.now()
+    local hint = cache.view.status == "error" and not cache.trusted and cache.hint or nil
     if cache.picker then
         local result = panel.picker(cache.view, cache.picker, cache.width, cache.height,
-            self.options.ascii == true, math.floor(now))
+            self.options.ascii == true, math.floor(now), hint)
         cache.picker.first = result.first
         cache.moving = false
         return result
     end
     local result = panel.layout(cache.view, cache.width, cache.height, cache.first,
-        self.state.motion, self.options.ascii == true, math.floor(now * 4) % 4, math.floor(now))
+        self.state.motion, self.options.ascii == true, math.floor(now * 4) % 4, math.floor(now), hint)
     cache.first = result.first
     cache.moving = result.moving
     return result
@@ -100,8 +164,8 @@ local function sample(self)
     local rows = cache.view.rows
     local anchor = cache.first > 1 and rows[cache.first]
     local view
-    if self.options.path:sub(1, 1) == "/" then
-        view = activity.read(self.options.path, cache.trusted, os.time())
+    if cache.path then
+        view = activity.read(cache.path, cache.trusted, os.time())
     else
         view = { status = "error", sample = 0, rows = {}, recent = 0, quiet = 0 }
     end
@@ -244,18 +308,18 @@ rex.block_type {
     name = "local.minions.activity",
     title = "Minions",
     description = "Recorded Codex activity across local sessions.",
-    options = { path = "string", motion = "boolean?", ascii = "boolean?" },
+    options = { path = "string?", external = "boolean?", motion = "boolean?", ascii = "boolean?" },
     create = function(self)
         if self.state.motion == nil then
             self.state.motion = self.options.motion ~= false
         end
-        local state = self.state
-        if state.scope_path ~= self.options.path then
-            state.scope_path, state.scope_feed = self.options.path, nil
+        local state, cache = self.state, self.cache
+        cache.path, cache.hint = resolve_source(self.options)
+        if not cache.path or state.scope_path ~= cache.path then
+            state.scope_path, state.scope_feed = cache.path, nil
             state.scope_kind, state.scope_id = "all", nil
         end
 
-        local cache = self.cache
         cache.lifetime = {}
         cache.view = { status = "error", sample = 0, rows = {}, recent = 0, quiet = 0 }
         cache.trusted = nil
