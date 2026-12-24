@@ -17,7 +17,9 @@ in the picker. The v0.3.0 block can still read new snapshots.
 ## Start the private watcher
 
 On the Rex server host, open the unpacked Minions source directory as the
-user running Rex. Start this foreground command in its own terminal:
+user running Rex. Panels in v0.6.0 still need a manually started writer.
+Keep an existing writer for the standard feed running, or start this
+foreground command in its own terminal:
 
 ```sh
 python3 watch.py --directory "$HOME/.rex-minions"
@@ -49,10 +51,10 @@ config='/absolute/path/to/the/server/init.lua'
 rx() { rex -S "$server" --autostart=false "$@"; }
 rex config check "$config"
 config_dir=$(dirname "$config")
-cp -i minions.lua activity.lua panel.lua "$config_dir/"
+cp -i minions.lua activity.lua panel.lua watch.py "$config_dir/"
 ```
 
-Keep the three Minions modules together. If a destination file already
+Keep the three Minions modules and `watch.py` together. If a destination file already
 exists, confirm it belongs to Minions before replacing it. Add the following
 line once to the existing config, preserving its other settings and plugin
 declarations. For a new config, [example/init.lua](example/init.lua) contains
@@ -74,23 +76,44 @@ rx ls
 ```
 
 Choose a session ID from `rx ls` and an anchor block ID from that session's
-block list. Set `feed` to the absolute snapshot path on the server.
+block list. Opening with no options reads `~/.rex-minions/activity.json`
+under the Rex server account's home.
 
 ```sh
 session='YOUR_SESSION_ID'
 rx block list -s "$session"
 anchor='YOUR_ANCHOR_BLOCK_ID'
-feed="$HOME/.rex-minions/activity.json"
-options=$(python3 -c 'import json, sys; print(json.dumps({"path": sys.argv[1]}))' "$feed")
-block=$(rx block new -s "$session" -b "$anchor" local.minions.activity "$options")
+block=$(rx block new -s "$session" -b "$anchor" local.minions.activity)
 rx block inspect -s "$session" "$block"
+```
+
+The default mode checks for executable Python and readable `watch.py`.
+Set `MINIONS_PYTHON` or `MINIONS_WATCHER` in the Rex server process
+environment to override `/usr/bin/python3` or the helper beside the plugin.
+Use absolute paths. These settings control the panel's prerequisite checks.
+Use the corresponding executable and script in the manual writer command
+if you want it to use those paths. Set `CODEX_HOME` and `CODEX_SQLITE_HOME`
+in the writer's environment when using a custom Codex home or SQLite
+directory.
+
+An explicit path matching the standard feed uses default mode. A different
+absolute `path` selects an external feed, and `"external": true` selects
+external mode even for the standard feed. External mode reads the existing
+snapshot and skips the watcher prerequisite checks. For example, open the
+standard feed in external mode or pass a custom absolute path from the
+server:
+
+```sh
+rx block new -s "$session" -b "$anchor" local.minions.activity '{"external":true}'
+rx block new -s "$session" -b "$anchor" local.minions.activity '{"path":"/absolute/feed/activity.json"}'
 ```
 
 Use **Up** and **Down** to scroll by task and **m** to toggle the activity
 pulse. The panel saves the motion choice across plugin reloads. To start
-with the pulse off, add `"motion": False` to the Python options dictionary.
-Add `"ascii": True` if your terminal font lacks the glyphs or displays
-them wider than one cell. The panel needs at least 24 columns and six rows.
+with the pulse off, pass `{"motion":false}` as the options argument.
+Include `"ascii":true` in that JSON object if your terminal font lacks the
+glyphs or displays them wider than one cell. The panel needs at least 24
+columns and six rows.
 
 ## Pick a session
 
@@ -106,7 +129,7 @@ The picker shows open sessions, then up to 20 sessions recently observed
 ending within 24 hours. A finished selection displays its recorded outcome.
 If the session falls out of the index, the pane keeps the filter and displays
 **Session unavailable**. Each pane saves its selection across plugin reloads
-and resets it when the configured path or confirmed feed identity changes.
+and resets it when the resolved source path or confirmed feed identity changes.
 
 ## Read the activity
 
@@ -154,11 +177,22 @@ rx block close -s "$session" "$block"
 
 Remove the Minions declaration from the server config, run
 `rex config check "$config"`, then run `rx config reload` to apply the
-change to that server. Remove the three installed Minions modules once
+change to that server. Remove the installed Minions modules and helper once
 nothing uses them. Stop the foreground watcher with **Ctrl-C** when no
 panels need it. The snapshot will go stale. After stopping the watcher,
 delete its `activity.json` and `.watch.lock` files and the empty directory
 if you no longer need the feed.
+
+## Roll back to v0.5.2
+
+Record the feed path and options for each panel, then close the panels.
+Copy `minions.lua`, `activity.lua`, `panel.lua` and `watch.py` from the
+v0.5.2 source archive to the install directory. Keep the plugin declaration,
+check the config and reload the selected server as above. Continue running
+the manual writer. If replacing a running writer with the v0.5.2 helper,
+stop it first and then start that helper with the same source and output
+settings. Reopen each panel with an explicit absolute `path`, including
+for the standard feed, and omit `external`.
 
 ## Test and preview
 
