@@ -11,13 +11,17 @@ sample sizes, results and missing evidence. Tear down in finally blocks.
 1. The owner tester writes owner-trial.md. Drive two clients and control
    against real Codex and the scripted model. Compare passive and owner
    events, wait flags and prompt destinations with and without observer.
+   Verify user questions, automated review, approval, completion and owner
+   exit with no duplicate prompts, decisions or resurrected items.
    Test actual command execution, denial, cancellation and interruption,
    child membership and long quiet activity. Measure latency and record any
    unsupported scenarios. Check both the owner API and TUI or hook path.
 2. The inventory tester writes inventory-trial.md. Verify socket framing,
    loaded IDs, session and parent mapping, control exclusion, disconnect
    and reconnect, incompatible server and 1/10/50 thread cost (p95 and CPU).
-   Compare with recorded fallback when observer coverage is lost.
+   Isolate measurement on reserved CPU affinity distinct from the other
+   harnesses or run timed samples after their load stops. Record ambient
+   contention and use per-process CPU. Compare with recorded fallback when observer coverage is lost.
 3. The independent replay tester writes replay-trial.md. Exercise synthetic
    parallel operations, plan and wait changes, positive and negative
    command and patch evidence, redaction, EOF, timeout, overflow and late
