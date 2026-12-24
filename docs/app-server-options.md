@@ -1,7 +1,7 @@
 # What is each agent doing?
 
-**Research for [increment 2](../NEXT-THEME.md).** Recommendation pending
-an isolated interoperability trial. Keep SQLite as the baseline. Offer
+**Research for [increment 2](../NEXT-THEME.md).** See the [trial decision](#decision-after-the-01800-trials) after
+the isolated interoperability trials. Keep SQLite as the baseline. Offer
 one local Codex app server per user or shared trust boundary for
 participating clients. Collect status through a private connection. Use verified owner
 events for active operations. Do not route all existing sessions through
@@ -259,3 +259,36 @@ Each driver serves exactly one app-server connection. On disconnect
 retire its pipe and epoch, discard queued summaries, and start a fresh
 driver with a new pipe for the next connection. Test delayed delivery
 from the retired pipe and require it to have no effect.
+
+## Decision after the 0.180.0 trials
+
+Keep SQLite as the shipped source. The activity-detail gate stays open.
+A shared trust boundary is sufficient. No multi-user segmentation is
+needed. The missing capability is a supported stock-client stream that
+identifies a running operation, distinguishes proposals from execution
+and preserves prompt ownership, including delegated turns.
+
+- [Inventory](inventory-trial.md) verified session and parent identity,
+  active status, loss of coverage and recovery. At 50 loaded IDs the
+  measured p95 cycle was 19.45 ms. Root operation events were missing.
+  The private socket was usable through direct WebSocket framing.
+- [Owner API](owner-trial.md) verified root operations in a custom driver.
+  Child requests reached every connection, including the passive reader.
+  This disqualifies that reader under the observation rule above. Closing
+  it immediately still allowed one owner decision. The single-owner pipe
+  delivered reduced child records in a batch. A custom driver cannot
+  export events from an existing TUI. A pending request also outlived
+  its owner without replaying to a new connection.
+- [Stock clients](client-trial.md) showed one child approval in the
+  parent TUI and none in the other TUI without an observer. Protocol
+  broadcast did not imply duplicate prompts in this test. Trusted hooks
+  and terminal state lacked reliable execution and item identity.
+- [Replay](replay-trial.md) verified safe reduction, redaction and
+  retirement on disconnect and timeout with fixtures. Live overlapping
+  operations, plan updates, automated review, application timing and
+  two-pane live delivery within two cycles remain unproven.
+
+Reopen with a supported owner event integration or an observation mode
+that can exclude interactive requests and deliver root item transitions.
+Repeat the uncovered matrix and compare prompt behavior before enabling
+runtime collection. Do not infer execution from a tool proposal.
