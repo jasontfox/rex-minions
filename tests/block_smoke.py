@@ -67,7 +67,7 @@ class Lab:
             raise AssertionError(f"{args}: {result.stderr.strip() or result.stdout.strip()}")
         return result.stdout if result.returncode == 0 else ""
 
-    def server(self):
+    def server(self, plugins=(), prepare=None):
         for name in ("activity.lua", "minions.lua", "panel.lua", "tests/block_layout.lua"):
             shutil.copy(REPO / name, self.root)
         # Exercise the real draw adapter on Rex frame regions. This private
@@ -81,16 +81,20 @@ class Lab:
         frame = frame:cut_left(self.options.width)
         frame = frame:cut_top(self.options.height)""", 1)
         (self.root / "block_cut.lua").write_text(plugin)
+        if prepare:
+            prepare(self.root / "minions.lua")
         config = self.root / "init.lua"
         config.write_text((REPO / "example/init.lua").read_text() +
                           '\nrex.plugin { name = "block_layout", module = "block_layout" }\n'
-                          'rex.plugin { name = "block_cut", module = "block_cut" }\n')
+                          'rex.plugin { name = "block_cut", module = "block_cut" }\n' +
+                          ''.join(f'rex.plugin {{ name = "{module}", module = "{module}" }}\n'
+                                  for module, _ in plugins))
         self.rx("config", "check", str(config))
         self.start("rex", ["rex", "server", "run", "--listen", self.endpoint, "--restore=false",
                            "--state-dir", str(self.root / "state"), "--config", str(config)])
         until("block types available", lambda: self.rx("block", "types", check=False),
               lambda types: all(re.search(re.escape(kind) + r".*available", types)
-                                for kind in (FLAVOR, LAYOUT, CUT)))
+                                for kind in (FLAVOR, LAYOUT, CUT, *(kind for _, kind in plugins))))
         self.session = self.rx("new", "block-test", "--shell=none", "--", "/bin/sleep", "120").strip()
         self.anchor = self.rx("block", "list", "-s", self.session).splitlines()[1].split()[1]
         layout = self.new(LAYOUT)

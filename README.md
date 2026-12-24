@@ -2,15 +2,17 @@
 
 Minions shows recorded Codex activity from all sessions in one configured
 Codex home in a native Rex block. Each row shows an open thread, its session,
-the latest recorded item and its age.
+the latest recorded item and its age. Each pane can focus on one session.
 
 ## Compatibility
 
 Use Rex Server 1.1.0-preview.3 (API 65) and a compatible Rex client. The
 watcher requires Python 3.10+ on POSIX and uses the standard library. The
 feed expects the `state_5.sqlite` and `thread_history_1.sqlite` schemas
-investigated with Codex CLI 0.179.0. These are internal, version-specific
-databases.
+investigated with Codex CLI 0.179.0. Recent session history uses optional
+columns verified in Codex CLI 0.180.0. These are internal, version-specific
+databases. Older feeds support open sessions and show **Recent unavailable**
+in the picker. The v0.3.0 block can still read new snapshots.
 
 ## Start the private watcher
 
@@ -90,6 +92,22 @@ steady indicator, add `"motion": False` to the Python options dictionary.
 Add `"ascii": True` for fonts that lack the panel glyphs. The panel needs
 at least 24 columns and six rows.
 
+## Pick a session
+
+Press **s** to open the picker. Use **Up** and **Down** or type a fragment
+of a safe name or full session ID. Search ignores ASCII letter case.
+**Backspace** edits the search, **Enter** applies the highlighted choice,
+and **Escape** keeps the previous scope. Press **a** in the main view to
+restore **All sessions**. **Unassigned** groups open rows whose session
+membership could not be confirmed.
+
+The picker shows open sessions, then up to 20 sessions recently observed
+ending within 24 hours. A finished selection displays its recorded outcome
+and age. If the session falls out of the index, the pane keeps the filter
+and displays **Session unavailable**. Each pane saves its selection across
+plugin reloads and resets it when the configured path or confirmed feed
+identity changes.
+
 ## Read the activity
 
 Recent rows have an open turn with a turn start or item completion recorded
@@ -101,7 +119,8 @@ panel shows a warning and freezes any cached rows.
 
 Anyone who can view the pane can read its agent metadata. The snapshot
 includes thread, turn and session IDs, optional sanitized names or roles,
-record categories and timestamps. It excludes prompts, titles, paths,
+record categories, timestamps, and recent session outcomes. Scoping changes
+the view only. It excludes prompts, titles, paths,
 arguments, reasoning, logs and outputs. See the [feed contract](docs/feed.md).
 
 ## Remove the block

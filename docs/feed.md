@@ -40,6 +40,24 @@ decoders may represent empty arrays and objects alike. No nulls.
 On failure emit health="error", last successful sample time (0 if none),
 count=0 and empty rows. Never include exception text or private paths.
 
+## Optional session metadata
+
+Starting with v0.4.0, a healthy snapshot can include `feed`, an opaque,
+stable 64-character lowercase hexadecimal identity for the resolved Codex
+home, database directory and feed directory. It can also include `sessions`,
+an array of `{id, name, at, outcome}` records that use the existing ID,
+label and timestamp rules. Outcomes are `open`, `completed`, `interrupted`,
+`failed` and `seen`. The authoritative open rows provide membership and
+counts. Recent entries cover up to 20 non-archived sessions observed in the
+last 24 hours and exclude sessions already open. `seen` indicates an
+observation without a recorded completion time.
+
+The 1 MiB limit prioritizes open rows. The writer drops oldest recent
+entries first, then open metadata as needed. It can omit the extensions
+when space or history schema support is limited. v0.3.0 readers accept the
+same v1 rows. v0.4.0 panels can pick open sessions from older feeds and
+display “Recent unavailable”.
+
 ## Observation and reconciliation
 
 Use the query order and safeguards in THEME.md section 2. Load all latest

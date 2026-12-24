@@ -2,6 +2,7 @@
 import argparse
 from contextlib import ExitStack, closing, contextmanager
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,8 @@ LIMIT = 1 << 20
 MAX_INTEGER = (1 << 53) - 1
 IDENTIFIER = re.compile(r"[A-Za-z0-9_-]{1,128}")
 LABEL = re.compile(r"[A-Za-z0-9_-]{1,16}")
+RECENT_SECONDS = 86400
+RECENT_COUNT = 20
 ITEMS = {
     "commandExecution": "Command",
     "agentMessage": "Message",
@@ -50,6 +53,33 @@ WHERE t.rollout_ordinal = (
 ORDER BY t.thread_id
 """
 
+LATEST_RECENT = """
+WITH observations AS (
+    SELECT t.thread_id, t.turn_id,
+           CASE WHEN t.completed_at > 0 THEN t.status ELSE 'seen' END AS outcome,
+           CASE WHEN t.completed_at > 0 THEN t.completed_at
+                ELSE coalesce((
+                    SELECT CAST(max(completed_at_ms) / 1000 AS INTEGER)
+                    FROM thread_items
+                    WHERE thread_id = t.thread_id AND turn_id = t.turn_id
+                      AND completed_at_ms >= 1000 AND completed_at_ms < :max_ms
+                ), t.started_at)
+           END AS at
+    FROM thread_turns AS t
+    WHERE t.status IN ('completed', 'interrupted', 'failed')
+), latest AS (
+    SELECT *, row_number() OVER (
+        PARTITION BY thread_id ORDER BY at DESC, turn_id
+    ) AS rank
+    FROM observations
+    WHERE at > :cutoff AND at > 0 AND at <= :sample
+)
+SELECT thread_id, turn_id, outcome, at
+FROM latest
+WHERE rank = 1
+ORDER BY at DESC, thread_id, turn_id
+"""
+
 
 class FeedError(Exception):
     pass
@@ -65,16 +95,19 @@ def seconds(value, scale=1):
     return 0
 
 
-def read_rows(db, query):
-    with closing(db.execute(query)) as cursor:
+def read_rows(db, query, params=()):
+    with closing(db.execute(query, params)) as cursor:
         return cursor.fetchall()
 
 
-def check_columns(db, tables):
+def checked_columns(db, tables):
+    available = {}
     for table, required in tables.items():
         columns = {row[1] for row in read_rows(db, f"PRAGMA table_info({table})")}
         if not required <= columns:
             raise FeedError
+        available[table] = columns
+    return available
 
 
 def connect(path):
@@ -147,12 +180,54 @@ def ancestry(thread, threads, parents, home, cache):
     return "", False, None
 
 
-def snapshot(state, history, home, cache):
-    check_columns(state, STATE_COLUMNS)
-    check_columns(history, HISTORY_COLUMNS)
-    threads = {thread: fields for thread, *fields in read_rows(
-        state, "SELECT id, rollout_path, agent_nickname, agent_role, source FROM threads"
-    )}
+def label(nickname, role, fallback):
+    return next((value for value in (nickname, role) if valid(LABEL, value)), fallback)
+
+
+def session_entries(groups, threads):
+    return [
+        {"id": session, "name": label(*threads[root][1:3], "Main"),
+         "at": at, "outcome": outcome}
+        for session, (root, at, outcome) in sorted(
+            groups.items(), key=lambda entry: (-entry[1][1], entry[0])
+        )
+    ]
+
+
+def recent_entries(history, home, cache, threads, parents, archived, opened, sample):
+    groups = {}
+    for thread, turn, outcome, at in read_rows(history, LATEST_RECENT, {
+        "cutoff": sample - RECENT_SECONDS,
+        "sample": sample,
+        "max_ms": (MAX_INTEGER + 1) * 1000.0,
+    }):
+        if thread in archived or not valid(IDENTIFIER, thread) or not valid(IDENTIFIER, turn):
+            continue
+        session, certain, root = ancestry(thread, threads, parents, home, cache)
+        if not certain or root in archived or session in opened:
+            continue
+        first_root, latest_at, latest_outcome = groups.setdefault(
+            session, (root, seconds(at), outcome)
+        )
+        if root < first_root:
+            groups[session] = root, latest_at, latest_outcome
+    return session_entries(groups, threads)[:RECENT_COUNT]
+
+
+def snapshot(state, history, home, cache, sample):
+    state_columns = checked_columns(state, STATE_COLUMNS)
+    history_columns = checked_columns(history, HISTORY_COLUMNS)
+    recent_supported = ("archived" in state_columns["threads"]
+                        and "completed_at" in history_columns["thread_turns"])
+    archive_column = "archived != 0" if recent_supported else "0"
+    threads = {}
+    archived = set()
+    for thread, path, nickname, role, source, is_archived in read_rows(
+        state, f"SELECT id, rollout_path, agent_nickname, agent_role, source, {archive_column} FROM threads"
+    ):
+        threads[thread] = path, nickname, role, source
+        if is_archived:
+            archived.add(thread)
     parents = {}
     for child, parent in read_rows(state, "SELECT child_thread_id, parent_thread_id FROM thread_spawn_edges"):
         if child in parents and parents[child] != parent:
@@ -162,14 +237,15 @@ def snapshot(state, history, home, cache):
 
     rows = []
     seen = set()
+    opened = {}
     for thread, turn, start, item, completed in read_rows(history, LATEST_OPEN):
         if not valid(IDENTIFIER, thread) or not valid(IDENTIFIER, turn) or thread in seen:
             raise FeedError
         seen.add(thread)
         session, certain, root = ancestry(thread, threads, parents, home, cache)
         _, nickname, role, _ = threads.get(thread, (None, None, None, None))
-        name = next((label for label in (nickname, role) if valid(LABEL, label)),
-                    "Main" if thread == root else "Agent")
+        name = label(nickname, role, "Main" if thread == root else "Agent")
+        at = seconds(completed, 1000) or seconds(start)
         rows.append({
             "thread": thread,
             "turn": turn,
@@ -177,9 +253,16 @@ def snapshot(state, history, home, cache):
             "certain": certain,
             "name": name,
             "item": "Turn start" if item is None else ITEMS.get(item, "Other"),
-            "at": seconds(completed, 1000) or seconds(start),
+            "at": at,
         })
-    return rows
+        if certain:
+            previous_root, previous_at, _ = opened.get(session, (root, at, "open"))
+            opened[session] = min(root, previous_root), max(at, previous_at), "open"
+
+    if not recent_supported:
+        return rows, None, []
+    recent = recent_entries(history, home, cache, threads, parents, archived, opened, sample)
+    return rows, session_entries(opened, threads), recent
 
 
 def file_identity(path):
@@ -201,7 +284,7 @@ class Store:
         self.identity = self.versions = None
         self.cache = {}
 
-    def poll(self):
+    def poll(self, sample):
         identity = tuple(map(file_identity, self.paths))
         if identity != self.identity:
             self.close()
@@ -213,12 +296,13 @@ class Store:
         versions = tuple(read_rows(db, "PRAGMA data_version")[0][0] for db in self.connections)
         now = time.monotonic()
         if versions != self.versions or now - self.refreshed >= 30:
-            self.rows = snapshot(*self.connections, self.home, self.cache)
+            self.rows, self.opened, self.recent = snapshot(*self.connections, self.home, self.cache, sample)
             self.versions = versions
             self.refreshed = now
         if tuple(map(file_identity, self.paths)) != identity:
             raise FeedError
-        return self.rows
+        recent = [entry for entry in self.recent if entry["at"] > sample - RECENT_SECONDS]
+        return self.rows, self.opened, recent
 
 
 def check_private(fd, kind, mode):
@@ -243,14 +327,40 @@ def writer(directory):
         yield folder
 
 
-def encode(sample, health, rows):
-    result = json.dumps(
-        dict(version=1, sample=sample, health=health, count=len(rows), rows=rows),
-        separators=(",", ":"),
-    ).encode("ascii")
+def json_bytes(value):
+    return json.dumps(value, separators=(",", ":")).encode("ascii")
+
+
+def feed_identity(home, database, directory):
+    paths = (os.fsencode(path.resolve()) for path in (home, database, directory))
+    return hashlib.sha256(b"\0".join(paths)).hexdigest()
+
+
+def encode(sample, health, rows, feed=None, opened=None, recent=()):
+    result = json_bytes(dict(version=1, sample=sample, health=health, count=len(rows), rows=rows))
     if len(result) > LIMIT:
         raise FeedError
-    return result
+    if health != "ok" or feed is None:
+        return result
+    token = b',"feed":' + json_bytes(feed)
+    if len(result) + len(token) > LIMIT:
+        return result
+    result = result[:-1] + token + b"}"
+    if opened is None:
+        return result
+    prefix = result[:-1] + b',"sessions":['
+    suffix = b"]}"
+    size = len(prefix) + len(suffix)
+    if size > LIMIT:
+        return result
+    entries = []
+    for entry in (*opened, *recent):
+        encoded = json_bytes(entry)
+        size += len(encoded) + bool(entries)
+        if size > LIMIT:
+            break
+        entries.append(encoded)
+    return prefix + b",".join(entries) + suffix
 
 
 def publish(directory, folder, data):
@@ -270,15 +380,17 @@ def publish(directory, folder, data):
 
 def watch(args, directory, folder):
     home = args.home.expanduser().resolve()
-    db_dir = (args.db_dir or home).expanduser()
+    db_dir = (args.db_dir or home).expanduser().resolve()
     store = Store(home, db_dir)
+    feed = feed_identity(home, db_dir, directory)
     last_success = 0
     try:
         while True:
             started = time.monotonic()
             sample = seconds(time.time())
             try:
-                data = encode(sample, "ok", store.poll())
+                rows, opened, recent = store.poll(sample)
+                data = encode(sample, "ok", rows, feed, opened, recent)
             except (OSError, sqlite3.Error, FeedError):
                 store.close()
                 publish(directory, folder, encode(last_success, "error", []))
